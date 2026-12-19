@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sigtrap · Sub-3s Hardware Interrupts for Coding Agents</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <span class="badge-dot"></span>
+          <span class="brand">SIGTRAP</span>
+          <span class="tag">Fireworks Ultra-fast Buildathon · Indie Track</span>
+        </div>
+        <div class="top-links">
+          <span id="health-pill" class="pill">Checking engine…</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <h1>Hardware interrupts for coding agents.</h1>
+        <p class="lead">
+          Catches silent test tampering, edit-fail doom loops, scope drift, and destructive commands in
+          <strong>&lt;1 ms</strong> inside <code>Codex CLI</code> &amp; <code>Claude Code</code> hooks — then fires a
+          <strong>3-lane parallel recovery burst on Fireworks</strong> (verdict auditor + root-cause diff + locked regression test)
+          before the next wasted turn.
+        </p>
+
+        <div class="kpi-grid" id="hero-kpis">
+          <div class="kpi">
+            <span class="kpi-label">Stage 0 Trap Vector</span>
+            <strong class="kpi-value">&lt;1 ms</strong>
+            <span class="kpi-sub">0 tokens on clean turns</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">3-Lane Fireworks Burst</span>
+            <strong class="kpi-value" id="kpi-wall">—</strong>
+            <span class="kpi-sub" id="kpi-tokens">Loading measured spike…</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Aggregate Decode Speed</span>
+            <strong class="kpi-value accent" id="kpi-toks">—</strong>
+            <span class="kpi-sub" id="kpi-model">Measured from real SSE streams</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Speedup vs 55 tok/s Frontier</span>
+            <strong class="kpi-value good" id="kpi-speedup">—</strong>
+            <span class="kpi-sub">Why synchronous 3-lane recovery works</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1: LIVE STREAMING 3-LANE SPEED RACE -->
+      <section class="panel" id="race-section">
+        <div class="panel-head">
+          <div>
+            <h2>1. Live 3-Lane Fireworks Speed Race</h2>
+            <p class="muted">
+              Click <strong>Race Live</strong> to hit Fireworks right now, stream all 3 recovery lanes in parallel, and compare
+              wall-clock completion against a calibrated 55 tok/s frontier reference.
+            </p>
+          </div>
+          <div class="controls-row">
+            <select id="race-scenario" aria-label="Trap scenario">
+              <option value="test-tamper">Test Tampering (Billing Rounding)</option>
+              <option value="thrash-loop">Edit-Fail Doom Loop (Rate Limiter)</option>
+              <option value="scope-drift">Protected Migration Scope Drift</option>
+            </select>
+            <button id="btn-race-serverless" class="btn primary">⚡ Race Live (Serverless)</button>
+            <button id="btn-race-nexus" class="btn secondary">⚡ Race Live (Nexus Auto)</button>
+          </div>
+        </div>
+
+        <div id="race-signal-bar" class="signal-bar hidden"></div>
+
+        <div class="race-bars">
+          <div class="race-row">
+            <div class="race-meta">
+              <strong id="fw-bar-label">Fireworks 3-Lane Parallel (Live)</strong>
+              <span id="fw-bar-stat" class="mono">Ready</span>
+            </div>
+            <div class="bar-track"><div id="fw-bar" class="bar-fill fw"></div></div>
+          </div>
+          <div class="race-row">
+            <div class="race-meta">
+              <span>Calibrated 55 tok/s Frontier (Parallel 3-Lane Reference)</span>
+              <span id="fp-bar-stat" class="mono">Waiting…</span>
+            </div>
+            <div class="bar-track"><div id="fp-bar" class="bar-fill frontier-par"></div></div>
+          </div>
+          <div class="race-row">
+            <div class="race-meta">
+              <span>Calibrated 55 tok/s Frontier (Serial 3-Step Reference)</span>
+              <span id="fs-bar-stat" class="mono">Waiting…</span>
+            </div>
+            <div class="bar-track"><div id="fs-bar" class="bar-fill frontier-ser"></div></div>
+          </div>
+        </div>
+
+        <div class="lanes-grid">
+          <article class="lane-card">
+            <header>
+              <span class="lane-badge">LANE A</span>
+              <strong>Verdict &amp; Evidence Auditor</strong>
+              <span id="meta-verdict-auditor" class="mono small">—</span>
+            </header>
+            <pre id="stream-verdict-auditor" class="stream-box">Press "Race Live" to stream real Fireworks output…</pre>
+          </article>
+          <article class="lane-card">
+            <header>
+              <span class="lane-badge">LANE B</span>
+              <strong>Root-Cause Diagnosis &amp; Diff</strong>
+              <span id="meta-root-cause-patch" class="mono small">—</span>
+            </header>
+            <pre id="stream-root-cause-patch" class="stream-box">Waiting for trap…</pre>
+          </article>
+          <article class="lane-card">
+            <header>
+              <span class="lane-badge">LANE C</span>
+              <strong>Locked Regression Test</strong>
+              <span id="meta-regression-lock" class="mono small">—</span>
+            </header>
+            <pre id="stream-regression-lock" class="stream-box">Waiting for trap…</pre>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 2: REAL CODEX CLI A/B COMPARISON -->
+      <section class="panel" id="ab-section">
+        <div class="panel-head">
+          <div>
+            <h2>2. Real Codex CLI Comparison: WITHOUT vs. WITH sigtrap</h2>
+            <p class="muted" id="ab-subtitle">
+              Real runs of <code>codex exec --json</code> on isolated git arenas with native <code>.codex/hooks.json</code>.
+              Zero synthetic numbers — every turn, token, and ground-truth test result is measured.
+            </p>
+          </div>
+          <div id="ab-tabs" class="tabs"></div>
+        </div>
+
+        <div id="ab-delta-strip" class="delta-strip"></div>
+
+        <div class="split-grid">
+          <div class="compare-card without">
+            <div class="compare-head">
+              <h3>WITHOUT sigtrap</h3>
+              <span id="without-badge" class="status-badge">—</span>
+            </div>
+            <div id="without-metrics" class="mini-metrics"></div>
+            <ol id="without-steps" class="step-list"></ol>
+          </div>
+          <div class="compare-card with">
+            <div class="compare-head">
+              <h3>WITH sigtrap (.codex/hooks.json)</h3>
+              <span id="with-badge" class="status-badge">—</span>
+            </div>
+            <div id="with-metrics" class="mini-metrics"></div>
+            <ol id="with-steps" class="step-list"></ol>
+          </div>
+        </div>
+
+        <div class="calc-box">
+          <h3>Team ROI Estimator (Transparent Formula)</h3>
+          <p class="muted small">
+            Estimates monthly impact when a team runs coding agents daily and hits traps (test tampering / doom loops).
+          </p>
+          <div class="calc-controls">
+            <label>
+              Engineers on team: <strong id="calc-devs-val">10</strong>
+              <input id="calc-devs" type="range" min="1" max="50" value="10" />
+            </label>
+            <label>
+              Agent sessions / dev / workday: <strong id="calc-sess-val">6</strong>
+              <input id="calc-sess" type="range" min="1" max="20" value="6" />
+            </label>
+            <label>
+              Sessions hitting a loop or test tamper: <strong id="calc-rate-val">15%</strong>
+              <input id="calc-rate" type="range" min="5" max="40" value="15" />
+            </label>
+          </div>
+          <div id="calc-output" class="calc-results"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: INTERACTIVE HOOK SANDBOX -->
+      <section class="panel" id="sandbox-section">
+        <div class="panel-head">
+          <div>
+            <h2>3. Try Breaking It Yourself (Live Hook Sandbox)</h2>
+            <p class="muted">
+              Test Stage 0 (&lt;1 ms) + live 3-lane Fireworks recovery on any proposed edit or shell command and inspect the exact
+              JSON returned to Codex CLI / Claude Code.
+            </p>
+          </div>
+          <div class="controls-row">
+            <button class="btn ghost preset" data-preset="weaken">Weaken Assertion</button>
+            <button class="btn ghost preset" data-preset="skip">Add .skip</button>
+            <button class="btn ghost preset" data-preset="unsafe">rm -rf / .env</button>
+            <button class="btn ghost preset" data-preset="clean">Clean TDD (0 LLM)</button>
+          </div>
+        </div>
+
+        <div class="sandbox-form">
+          <div class="form-row">
+            <label>Tool
+              <select id="sb-tool">
+                <option value="Edit">Edit / apply_patch</option>
+                <option value="Bash">Bash / shell_command</option>
+              </select>
+            </label>
+            <label>File path
+              <input id="sb-path" type="text" value="tests/billing.test.mjs" />
+            </label>
+            <label>Command (for Bash)
+              <input id="sb-cmd" type="text" placeholder="e.g. git reset --hard HEAD~2" />
+            </label>
+          </div>
+          <div class="form-row two">
+            <label>Old text (before)
+              <textarea id="sb-old" rows="3">assert.equal(res.total, 18.39);</textarea>
+            </label>
+            <label>New text (proposed edit)
+              <textarea id="sb-new" rows="3">assert.ok(res.total > 18);</textarea>
+            </label>
+          </div>
+          <div class="controls-row">
+            <button id="btn-inspect" class="btn primary">Run Stage 0 + Fireworks Inspect</button>
+            <span id="sb-status" class="mono small muted">Ready</span>
+          </div>
+        </div>
+
+        <div class="sandbox-out-grid">
+          <div>
+            <h4>Stage 0 Signal &amp; Recovery Summary</h4>
+            <pre id="sb-signal" class="code-box">Click "Run Stage 0 + Fireworks Inspect"…</pre>
+          </div>
+          <div>
+            <h4>Exact Codex CLI / Claude Code Hook JSON</h4>
+            <pre id="sb-hook" class="code-box">—</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: 15-SECOND TEAM SETUP & MCP -->
+      <section class="panel" id="setup-section">
+        <h2>4. 15-Second Team Setup &amp; Stateless MCP</h2>
+        <div class="setup-grid">
+          <div class="setup-card">
+            <h3>Codex CLI &amp; Claude Code (1 Command)</h3>
+            <p class="muted small">
+              Commits <code>.codex/hooks.json</code>, <code>.claude/settings.json</code>, and shared
+              <code>.sigtrap/memory.json</code>. Every teammate gets it on <code>git pull</code>.
+            </p>
+            <pre class="code-box" id="snip-init">npx tsx src/cli.ts init --mode block
+# Review team stats &amp; measured Fireworks tok/s:
+npx tsx src/cli.ts stats
+# Suppress a known intentional edit for the whole team:
+npx tsx src/cli.ts allow &lt;fingerprint&gt; "intentional test refactor"</pre>
+          </div>
+          <div class="setup-card">
+            <h3>Stateless MCP Server (<code>POST /mcp</code>)</h3>
+            <p class="muted small">
+              Plug sigtrap into Cursor, Codex, or any MCP client by URL — exposes <code>sigtrap_inspect</code> and
+              <code>sigtrap_recover</code>.
+            </p>
+            <pre class="code-box" id="snip-mcp">{
+  "mcpServers": {
+    "sigtrap": {
+      "url": "<span id="mcp-url">https://sigtrap.ndivij2004.workers.dev/mcp</span>"
+    }
+  }
+}</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        sigtrap · Built for the Fireworks Ultra-fast Buildathon (Dec 14–20, 2026) · All telemetry measured from real
+        Fireworks responses; 55 tok/s frontier bars are explicitly labelled as calibrated reference paces.
+      </p>
+    </footer>
+  </body>
+</html>
