@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.local
+.wrangler/
+.worker-assets/
+.sigtrap/session-*.json
+benchmarks/tmp/

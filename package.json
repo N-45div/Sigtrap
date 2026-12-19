@@ -1,0 +1,34 @@
+{
+  "name": "sigtrap",
+  "version": "0.1.0",
+  "description": "Sub-3-second hardware interrupts and 3-lane parallel recovery for Codex CLI and Claude Code on Fireworks Ultra-fast",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "sigtrap": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "spike:speed": "tsx spikes/01-speed-race.ts",
+    "bench:codex": "tsx scripts/bench-codex.ts",
+    "bench:suite": "tsx scripts/bench-suite.ts",
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "hook": "tsx src/cli.ts hook",
+    "deploy": "node scripts/build-worker-assets.mjs && npx wrangler@4 deploy"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^4.0.0",
+    "undici": "^7.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}
