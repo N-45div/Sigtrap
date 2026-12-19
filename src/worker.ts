@@ -1,11 +1,6 @@
-import speedSpike from '../spikes/results/01-speed-race.json' with { type: 'json' };
-import codexAb from '../benchmarks/results/codex-ab.json' with { type: 'json' };
 import { createSigtrapApp } from './app.js';
 
-const { app } = createSigtrapApp({
-  speedSpike,
-  benchmarks: codexAb,
-});
+const { app } = createSigtrapApp();
 
 export default {
   fetch(request: Request): Promise<Response> | Response {

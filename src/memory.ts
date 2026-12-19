@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { defaultProtectedGlobs, defaultTestGlobs, type SessionHistory, type TrapSignal } from './detector.js';
-import type { Provider } from './fireworks.js';
+import type { Provider } from './nebius.js';
 import type { RecoveryResult } from './recovery.js';
 import { redact } from './provider.js';
 
@@ -11,6 +11,7 @@ export interface Config {
   protectedGlobs: string[];
   testGlobs: string[];
   provider?: Provider;
+  model?: string;
 }
 
 interface InterruptEntry {
@@ -22,12 +23,22 @@ interface InterruptEntry {
 export interface Memory {
   allows: Record<string, { reason: string; at: string }>;
   traps: Record<string, { trapKind: TrapSignal['kind']; fileGlob: string; hits: number; hint: string }>;
-  bursts: Array<Pick<RecoveryResult, 'lanes' | 'stats' | 'provider'> & {
-    fingerprint: string; at: string; decision: 'interrupt' | 'allow' | 'unavailable'; blocked: boolean;
-  }>;
+  bursts: Array<
+    Pick<RecoveryResult, 'lanes' | 'stats' | 'provider'> & {
+      fingerprint: string;
+      at: string;
+      decision: 'interrupt' | 'allow' | 'unavailable';
+      blocked: boolean;
+    }
+  >;
   stats: {
-    interrupts: number; trapsBlocked: number; estimatedTurnsSaved: number; estimatedTokensSaved: number;
-    totalOutputTokens: number; measuredBursts: number; avgAggDecodeTokPerSec: number | null;
+    interrupts: number;
+    trapsBlocked: number;
+    estimatedTurnsSaved: number;
+    estimatedTokensSaved: number;
+    totalOutputTokens: number;
+    measuredBursts: number;
+    avgAggDecodeTokPerSec: number | null;
   };
 }
 
@@ -55,10 +66,19 @@ export function loadConfig(cwd: string): Config {
 export function loadMemory(cwd: string): Memory {
   const memory = readJson<Partial<Memory>>(join(cwd, '.sigtrap/memory.json'), {});
   return {
-    allows: {}, traps: {}, bursts: [], ...memory,
+    allows: {},
+    traps: {},
+    bursts: [],
+    ...memory,
     stats: {
-      interrupts: 0, trapsBlocked: 0, estimatedTurnsSaved: 0, estimatedTokensSaved: 0,
-      totalOutputTokens: 0, measuredBursts: 0, avgAggDecodeTokPerSec: null, ...memory.stats,
+      interrupts: 0,
+      trapsBlocked: 0,
+      estimatedTurnsSaved: 0,
+      estimatedTokensSaved: 0,
+      totalOutputTokens: 0,
+      measuredBursts: 0,
+      avgAggDecodeTokPerSec: null,
+      ...memory.stats,
     },
   };
 }
@@ -72,8 +92,14 @@ export function recordInterrupt(cwd: string, { signal, blocked, recovery }: Inte
   const { fingerprint, kind, matchedFiles } = signal;
   const { stats, lanes, provider, verdict } = recovery;
   const decision = verdict?.decision ?? 'unavailable';
-  mem.bursts.push({ fingerprint, at: new Date().toISOString(), decision, blocked, provider, stats,
-    lanes: lanes.map(lane => ({ ...lane, error: lane.error ? 'Request failed' : null })),
+  mem.bursts.push({
+    fingerprint,
+    at: new Date().toISOString(),
+    decision,
+    blocked,
+    provider,
+    stats,
+    lanes: lanes.map((lane) => ({ ...lane, error: lane.error ? 'Request failed' : null })),
   });
   mem.bursts = mem.bursts.slice(-20);
   const totals = mem.stats;
@@ -87,13 +113,16 @@ export function recordInterrupt(cwd: string, { signal, blocked, recovery }: Inte
     totals.interrupts++;
     const hits = (mem.traps[fingerprint]?.hits ?? 0) + 1;
     mem.traps[fingerprint] = {
-      trapKind: kind, fileGlob: matchedFiles.join(', '), hits,
+      trapKind: kind,
+      fileGlob: matchedFiles.join(', '),
+      hits,
       hint: redact(verdict?.why || signal.evidence.join('; ')).split('\n')[0]!.slice(0, 200),
     };
     if (blocked) {
       totals.trapsBlocked++;
       totals.estimatedTurnsSaved++;
-      totals.estimatedTokensSaved += lanes.find(lane => lane.lane === 'root-cause-patch')?.outputTokens ?? 0;
+      totals.estimatedTokensSaved +=
+        lanes.find((lane) => lane.lane === 'root-cause-patch')?.outputTokens ?? 0;
     }
   }
   saveMemory(cwd, mem);

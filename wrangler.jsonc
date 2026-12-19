@@ -1,3 +1,7 @@
+// Sigtrap on Cloudflare Workers (Burn the Chat — OpenUI + Nebius).
+// Secrets (never put in this file):
+//   npx wrangler secret put NEBIUS_API_KEY
+// Optional vars: NEBIUS_BASE_URL, NEBIUS_MODEL
 {
   "name": "sigtrap",
   "main": "src/worker.ts",

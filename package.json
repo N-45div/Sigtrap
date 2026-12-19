@@ -1,7 +1,7 @@
 {
   "name": "sigtrap",
-  "version": "0.1.0",
-  "description": "Sub-3-second hardware interrupts and 3-lane parallel recovery for Codex CLI and Claude Code on Fireworks Ultra-fast",
+  "version": "0.2.0",
+  "description": "Generative OpenUI hardware-interrupt console and Codex/Claude hooks powered by @openuidev/lang-core and Nebius",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -13,8 +13,6 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "spike:speed": "tsx spikes/01-speed-race.ts",
-    "bench:codex": "tsx scripts/bench-codex.ts",
     "bench:suite": "tsx scripts/bench-suite.ts",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
@@ -23,8 +21,10 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
+    "@openuidev/lang-core": "^1.3.1",
     "hono": "^4.0.0",
-    "undici": "^7.24.0"
+    "undici": "^7.24.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

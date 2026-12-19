@@ -1,6 +1,6 @@
 import { Agent, setGlobalDispatcher } from 'undici';
 
-// Keep-alive HTTP connection pool for warm Fireworks API connections in Node.
+// Keep-alive HTTP connection pool for warm Nebius API connections in Node.
 setGlobalDispatcher(
   new Agent({
     keepAliveTimeout: 30_000,

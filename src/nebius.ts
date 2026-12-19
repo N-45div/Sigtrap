@@ -1,4 +1,4 @@
-import { defaultProvider, nexusKey, redact, serverlessKey, serverlessModel, type Provider } from './provider.js';
+import { defaultModel, nebiusBaseUrl, nebiusKey, redact, type Provider } from './provider.js';
 export type { Provider };
 
 type Json = Record<string, any>;
@@ -15,7 +15,6 @@ export interface ChatRequest {
   model?: string;
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   stream?: boolean;
-  reasoning_effort?: 'none' | 'low';
   max_tokens?: number;
   temperature?: number;
   response_format?: { type: 'json_object' };
@@ -50,10 +49,9 @@ export interface ChatResult extends ModelTelemetry {
 const numOrNull = (x: unknown): number | null =>
   typeof x === 'number' && Number.isFinite(x) ? x : null;
 
-export async function fireworksChat(req: ChatRequest): Promise<ChatResult> {
-  const provider: Provider = req.provider ?? defaultProvider();
-  const model =
-    req.model ?? (provider === 'serverless' ? serverlessModel() : 'auto');
+export async function nebiusChat(req: ChatRequest): Promise<ChatResult> {
+  const provider: Provider = 'nebius';
+  const model = req.model || defaultModel();
   const stream = req.stream ?? true;
 
   const result: ChatResult = {
@@ -80,22 +78,19 @@ export async function fireworksChat(req: ChatRequest): Promise<ChatResult> {
 
   const start = performance.now();
   try {
-    const key =
-      provider === 'serverless'
-        ? serverlessKey() ?? nexusKey()
-        : nexusKey();
+    const key = nebiusKey();
+    const url = `${nebiusBaseUrl()}/chat/completions`;
     const body: Json = {
       model,
       messages: req.messages,
       stream,
       ...(req.max_tokens ? { max_tokens: req.max_tokens } : {}),
       ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
-      ...(req.reasoning_effort ? { reasoning_effort: req.reasoning_effort } : {}),
       ...(req.response_format ? { response_format: req.response_format } : {}),
       ...(stream ? { stream_options: { include_usage: true } } : {}),
     };
 
-    const response = await fetch('https://api.fireworks.ai/inference/v1/chat/completions', {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${key}`,
@@ -123,7 +118,6 @@ export async function fireworksChat(req: ChatRequest): Promise<ChatResult> {
         result.totalTokens = numOrNull(data.usage.total_tokens) ?? result.totalTokens;
         result.costUsd = numOrNull(data.usage.cost_usd) ?? result.costUsd;
       }
-      result.costUsd = numOrNull(data.cost_usd) ?? result.costUsd;
       if (data.error) throw new Error(JSON.stringify(data.error));
 
       const choice = data.choices?.find((c: Json) => c.index === 0) ?? data.choices?.[0];
@@ -200,7 +194,8 @@ export async function fireworksChat(req: ChatRequest): Promise<ChatResult> {
   }
   if (result.outputTokens !== null && result.outputTokens > 0) {
     if (result.decodeMs !== null && result.decodeMs > 0) {
-      result.decodeTokPerSec = Math.round((result.outputTokens / (result.decodeMs / 1000)) * 10) / 10;
+      result.decodeTokPerSec =
+        Math.round((result.outputTokens / (result.decodeMs / 1000)) * 10) / 10;
     }
     if (result.totalMs > 0) {
       result.e2eTokPerSec = Math.round((result.outputTokens / (result.totalMs / 1000)) * 10) / 10;

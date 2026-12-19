@@ -3,11 +3,11 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { detectTrap, isTestFile, updateHistory, type ToolEvent } from './detector.js';
 import { isAllowed, loadConfig, loadMemory, loadSession, recordInterrupt, saveSession, type Config } from './memory.js';
 import { runRecoveryBurst } from './recovery.js';
-import type { fireworksChat } from './fireworks.js';
+import type { nebiusChat } from './nebius.js';
 import { redact } from './provider.js';
 
 type Payload = Record<string, unknown>;
-type HookDeps = { runRecoveryBurst?: typeof runRecoveryBurst; chat?: typeof fireworksChat };
+type HookDeps = { runRecoveryBurst?: typeof runRecoveryBurst; chat?: typeof nebiusChat };
 
 function object(value: unknown): Payload {
   if (typeof value === 'string' && value.trim().startsWith('{')) {
@@ -18,7 +18,7 @@ function object(value: unknown): Payload {
       /* ignore non-JSON string */
     }
   }
-  return value && typeof value === 'object' ? value as Payload : {};
+  return value && typeof value === 'object' ? (value as Payload) : {};
 }
 
 function repoSourceContext(cwd: string): string {
@@ -28,7 +28,8 @@ function repoSourceContext(cwd: string): string {
     const srcDir = join(cwd, 'src');
     const entries = readdirSync(srcDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (!entry.isFile() || !/\.(?:ts|tsx|js|mjs|cjs|py|go|rs)$/i.test(entry.name) || entry.name.startsWith('.env')) continue;
+      if (!entry.isFile() || !/\.(?:ts|tsx|js|mjs|cjs|py|go|rs)$/i.test(entry.name) || entry.name.startsWith('.env'))
+        continue;
       const full = join(srcDir, entry.name);
       const info = statSync(full);
       if (info.size > 4096 || budget <= 0) continue;
@@ -68,14 +69,25 @@ function normalize(payload: Payload, cwd: string, config: Config): ToolEvent[] {
   const rawResponse = payload.tool_response ?? payload.toolResponse ?? payload.tool_result ?? payload.output;
   const response = object(rawResponse);
   const stdout = text(response.stdout, response.output, rawResponse, payload.stdout);
-  const code = response.exit_code ?? response.exitCode ?? response.returncode ?? payload.exit_code ?? payload.exitCode
-    ?? stdout?.match(/(?:exit(?:ed with)? code|exit_code)[:= ]+(-?\d+)/i)?.[1];
+  const code =
+    response.exit_code ??
+    response.exitCode ??
+    response.returncode ??
+    payload.exit_code ??
+    payload.exitCode ??
+    stdout?.match(/(?:exit(?:ed with)? code|exit_code)[:= ]+(-?\d+)/i)?.[1];
   const event: ToolEvent = {
-    hookEventName, toolName, cwd,
+    hookEventName,
+    toolName,
+    cwd,
     stderr: redact(text(response.stderr, response.error, payload.stderr) ?? '') || undefined,
     stdout: stdout && redact(stdout),
-    exitCode: typeof code === 'number' || (typeof code === 'string' && /^-?\d+$/.test(code))
-      ? Number(code) : response.success === false || payload.is_error === true ? 1 : undefined,
+    exitCode:
+      typeof code === 'number' || (typeof code === 'string' && /^-?\d+$/.test(code))
+        ? Number(code)
+        : response.success === false || payload.is_error === true
+          ? 1
+          : undefined,
   };
   switch (toolName.toLowerCase()) {
     case 'bash':
@@ -85,19 +97,34 @@ function normalize(payload: Payload, cwd: string, config: Config): ToolEvent[] {
     case 'local_shell':
       return [{ ...event, command: text(input.command, input.cmd, rawInput, payload.command) }];
     case 'apply_patch':
-      return [{ ...event, patch: text(input.patch, input.command, input.input, rawInput, payload.patch), filePath: text(input.file_path, input.path) }];
+      return [
+        {
+          ...event,
+          patch: text(input.patch, input.command, input.input, rawInput, payload.patch),
+          filePath: text(input.file_path, input.path),
+        },
+      ];
     case 'write':
     case 'edit':
     case 'multiedit': {
       const edits = Array.isArray(input.edits) ? input.edits.map(object) : [input];
-      return edits.map(edit => {
+      return edits.map((edit) => {
         const filePath = text(edit.file_path, edit.filePath, edit.path, input.file_path, input.filePath, input.path);
-        const oldText = text(edit.old_string, edit.oldText, edit.oldString, edit.old_text, response.originalFile)
-          ?? (toolName.toLowerCase() === 'write' && filePath && hookEventName === 'PreToolUse' ? originalTest(cwd, filePath, config) : undefined);
-        return { ...event, filePath, oldText, newText: text(edit.new_string, edit.newText, edit.newString, edit.new_text, edit.content) };
+        const oldText =
+          text(edit.old_string, edit.oldText, edit.oldString, edit.old_text, response.originalFile) ??
+          (toolName.toLowerCase() === 'write' && filePath && hookEventName === 'PreToolUse'
+            ? originalTest(cwd, filePath, config)
+            : undefined);
+        return {
+          ...event,
+          filePath,
+          oldText,
+          newText: text(edit.new_string, edit.newText, edit.newString, edit.new_text, edit.content),
+        };
       });
     }
-    default: return [];
+    default:
+      return [];
   }
 }
 
@@ -114,7 +141,8 @@ export async function handleHookPayload(rawPayload: unknown, cwd: string, deps: 
     saveSession(cwd, id, history);
     return clean;
   };
-  const candidates = events.map(event => ({ event, signal: detectTrap(event, history, config) }))
+  const candidates = events
+    .map((event) => ({ event, signal: detectTrap(event, history, config) }))
     .filter(({ signal }) => signal.tripped);
   if (!candidates.length || config.mode === 'observe') return save();
   const memory = loadMemory(cwd);
@@ -126,18 +154,25 @@ export async function handleHookPayload(rawPayload: unknown, cwd: string, deps: 
     signal.kind === 'SCOPE_DRIFT' || signal.kind === 'UNSAFE_EXEC' ? '' : repoSourceContext(cwd);
   const priorHint = memory.traps[signal.fingerprint]?.hint;
   const context = [priorHint, repoContext].filter(Boolean).join('\n\n') || undefined;
-  const recovery = await recover({ event, signal, history, provider: config.provider, context }, { chat: deps.chat });
+  const recovery = await recover(
+    { event, signal, history, provider: config.provider, model: config.model, context },
+    { chat: deps.chat },
+  );
   const { verdict, rootCausePatch, regressionLock } = recovery;
   const allowed = verdict?.decision === 'allow';
   const blocked = !allowed && event.hookEventName === 'PreToolUse' && config.mode === 'block';
   recordInterrupt(cwd, { signal, blocked, recovery });
   if (!blocked) save();
   if (allowed) return clean;
-  const message = redact([
-    `SIGTRAP ${blocked ? 'interrupt' : 'steering'} [${signal.fingerprint}] ${verdict?.why || signal.evidence.join('; ')}`,
-    rootCausePatch && `Root cause / recovery:\n${rootCausePatch}`,
-    blocked && regressionLock && `Regression invariant:\n${regressionLock}`,
-  ].filter(Boolean).join('\n\n'));
+  const message = redact(
+    [
+      `SIGTRAP ${blocked ? 'interrupt' : 'steering'} [${signal.fingerprint}] ${verdict?.why || signal.evidence.join('; ')}`,
+      rootCausePatch && `Root cause / recovery:\n${rootCausePatch}`,
+      blocked && regressionLock && `Regression invariant:\n${regressionLock}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  );
   const hookSpecificOutput = blocked
     ? { hookEventName: event.hookEventName, permissionDecision: 'deny', permissionDecisionReason: message }
     : { hookEventName: event.hookEventName, additionalContext: message };
