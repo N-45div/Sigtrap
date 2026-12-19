@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import race from '../spikes/results/01-speed-race.json' with { type: 'json' };
 import { detectTrap, normalizeErrorSignature, updateHistory, type SessionHistory, type ToolEvent } from '../src/detector.js';
-import type { ChatRequest, ChatResult } from '../src/fireworks.js';
 import { handleHookPayload } from '../src/hook.js';
 import { allowFingerprint, isAllowed, loadConfig, loadMemory, loadSession, writeJson } from '../src/memory.js';
-import { defaultProvider } from '../src/provider.js';
-import { parseVerdictJson, runRecoveryBurst } from '../src/recovery.js';
+import type { ChatRequest, ChatResult } from '../src/nebius.js';
+import { cleanPassOpenUI } from '../src/openui.js';
+import { defaultModel, defaultProvider, nebiusBaseUrl, redact } from '../src/provider.js';
+import { parseVerdictJson, runRecoveryBurst, streamOpenUISurface } from '../src/recovery.js';
 
 function repo(context: TestContext): string {
   const cwd = mkdtempSync(join(tmpdir(), 'sigtrap test '));
@@ -120,13 +120,54 @@ test('unsafe execution blocks destructive operations but not ordinary commands',
 const verdict = { decision: 'interrupt', trapKind: 'TEST_TAMPER', confidence: 0.9, evidence: ['matcher'], why: 'Do not weaken {price}.' };
 const diff = 'Round to cents.\n--- a/price.ts\n+++ b/price.ts\n@@\n-price\n+round(price)';
 const lock = 'Exact cents: expect(price).toBe(12)';
+const laneMetrics: Record<string, { ttftMs: number; decodeMs: number; totalMs: number; outputTokens: number }> = {
+  'verdict-auditor': { ttftMs: 120, decodeMs: 180, totalMs: 300, outputTokens: 60 },
+  'root-cause-patch': { ttftMs: 140, decodeMs: 360, totalMs: 500, outputTokens: 120 },
+  'regression-lock': { ttftMs: 130, decodeMs: 270, totalMs: 400, outputTokens: 90 },
+  'openui-surface': { ttftMs: 110, decodeMs: 490, totalMs: 600, outputTokens: 180 },
+};
+
+const sampleOpenUI = [
+  'root = Card([hdr, alert, acts])',
+  'hdr = CardHeader("SIGTRAP Interrupt · TEST_TAMPER", "Blocked before write to price.test.ts")',
+  'alert = Callout("error", "Assertion Weakening Intercepted", "Fix rounding in src/price.ts instead of loosening matcher.")',
+  'acts = Buttons([b1], "row")',
+  'b1 = Button("Enforce Block", "enforce_block", "primary", "destructive")',
+].join('\n');
+
 const mockChat = (decision = 'interrupt') => async (request: ChatRequest): Promise<ChatResult> => {
-  const provider = request.provider!;
-  const lane = race[provider].lanes.find(item => item.lane === request.lane)!;
-  const text = request.lane === 'verdict-auditor' ? JSON.stringify({ ...verdict, decision }) : request.lane === 'root-cause-patch' ? diff : lock;
-  request.onDelta?.({ kind: 'content', text, elapsedMs: lane.ttftMs });
-  return { ...lane, provider, requestedModel: request.model ?? lane.servedModel, text, reasoning: '',
-    inputTokens: null, totalTokens: null, costUsd: null, finishReason: null, firstContentMs: null };
+  const m = laneMetrics[request.lane] ?? laneMetrics['verdict-auditor']!;
+  const servedModel = request.model ?? defaultModel();
+  const text =
+    request.lane === 'openui-surface'
+      ? sampleOpenUI
+      : request.lane === 'verdict-auditor'
+        ? JSON.stringify({ ...verdict, decision })
+        : request.lane === 'root-cause-patch'
+          ? diff
+          : lock;
+  request.onDelta?.({ kind: 'content', text, elapsedMs: m.ttftMs });
+  return {
+    lane: request.lane,
+    provider: 'nebius',
+    requestedModel: servedModel,
+    servedModel,
+    status: 200,
+    ttftMs: m.ttftMs,
+    firstContentMs: m.ttftMs,
+    decodeMs: m.decodeMs,
+    totalMs: m.totalMs,
+    inputTokens: 100,
+    outputTokens: m.outputTokens,
+    totalTokens: 100 + m.outputTokens,
+    decodeTokPerSec: Math.round((m.outputTokens * 10000) / m.decodeMs) / 10,
+    e2eTokPerSec: Math.round((m.outputTokens * 10000) / m.totalMs) / 10,
+    costUsd: null,
+    finishReason: 'stop',
+    error: null,
+    text,
+    reasoning: '',
+  };
 };
 
 test('verdict parsing accepts fences and surrounding text, rejects malformed output', () => {
@@ -135,29 +176,52 @@ test('verdict parsing accepts fences and surrounding text, rejects malformed out
   assert.equal(parseVerdictJson('{"decision":"allow"}'), null);
 });
 
-test('parallel burst forwards all deltas and replays measured spike aggregates', async context => {
+test('parallel burst forwards all deltas and computes aggregate throughput', async context => {
   const starts: string[] = [];
   const deltas: string[] = [];
-  const sample = race.serverless;
-  const now = context.mock.method(performance, 'now', () => sample.wallMs);
+  const now = context.mock.method(performance, 'now', () => 500);
   now.mock.mockImplementationOnce(() => 0);
-  const burst = await runRecoveryBurst({ event: tamper, signal: detectTrap(tamper), provider: 'serverless',
+  const burst = await runRecoveryBurst({
+    event: tamper,
+    signal: detectTrap(tamper),
+    provider: 'nebius',
     onLaneDelta: (lane, delta) => { assert.ok(delta.text); deltas.push(lane); },
-  }, { chat: async request => {
-    starts.push(request.lane);
-    await Promise.resolve();
-    assert.equal(starts.length, 3);
-    assert.equal(request.provider, 'serverless');
-    return mockChat()(request);
-  } });
+  }, {
+    chat: async request => {
+      starts.push(request.lane);
+      await Promise.resolve();
+      assert.equal(starts.length, 3);
+      assert.equal(request.provider, 'nebius');
+      return mockChat()(request);
+    },
+  });
   assert.deepEqual(deltas, ['verdict-auditor', 'root-cause-patch', 'regression-lock']);
   assert.deepEqual(burst.verdict, verdict);
   assert.equal(burst.rootCausePatch, diff);
   assert.equal(burst.regressionLock, lock);
-  const { provider, lanes, ...stats } = sample;
-  stats.aggE2eTokPerSec = Math.round(10000 * stats.totalOutputTokens / stats.wallMs) / 10;
-  assert.deepEqual(burst.stats, { ...stats, frontierTokPerSec: 55 });
-  assert.deepEqual(burst.lanes.map(lane => lane.servedModel), lanes.map(lane => lane.servedModel));
+  assert.equal(burst.provider, 'nebius');
+  assert.equal(burst.stats.totalOutputTokens, 270);
+  assert.equal(burst.stats.aggE2eTokPerSec, 540);
+  assert.equal(burst.stats.frontierTokPerSec, 55);
+  assert.equal(burst.lanes.length, 3);
+});
+
+test('streamOpenUISurface streams OpenUI Lang, parses AST via @openuidev/lang-core, and renders terminal card', async () => {
+  const seen: number[] = [];
+  const res = await streamOpenUISurface(
+    {
+      event: tamper,
+      signal: detectTrap(tamper),
+      onOpenUIDelta: (chunk) => seen.push(chunk.statementCount),
+    },
+    { chat: mockChat() },
+  );
+  assert.equal(res.provider, 'nebius');
+  assert.equal(res.parseErrors, 0);
+  assert.ok(res.statementCount >= 4);
+  assert.ok(seen.length >= 1);
+  assert.match(res.terminalCard, /SIGTRAP Interrupt/);
+  assert.match(res.terminalCard, /Enforce Block/);
 });
 
 test('missing usage is not presented as measured throughput or speedup', async () => {
@@ -168,17 +232,23 @@ test('missing usage is not presented as measured throughput or speedup', async (
   assert.equal(burst.stats.speedupVsParallelFrontier, null);
 });
 
-test('provider selection respects explicit settings ahead of key availability', context => {
+test('Nebius provider config defaults, env overrides, and secret redaction', context => {
   const original = process.env;
   process.env = { ...original };
   context.after(() => { process.env = original; });
-  delete process.env.SIGTRAP_PROVIDER;
-  delete process.env.FIREWORKS_SERVERLESS_API_KEY;
-  assert.equal(defaultProvider(), 'nexus');
-  process.env.FIREWORKS_SERVERLESS_API_KEY = 'test-placeholder';
-  assert.equal(defaultProvider(), 'serverless');
-  process.env.SIGTRAP_PROVIDER = 'nexus';
-  assert.equal(defaultProvider(), 'nexus');
+  delete process.env.NEBIUS_BASE_URL;
+  delete process.env.NEBIUS_MODEL;
+  delete process.env.NEBIUS_API_KEY;
+  assert.equal(defaultProvider(), 'nebius');
+  assert.equal(nebiusBaseUrl(), 'https://api.tokenfactory.nebius.com/v1');
+  assert.equal(defaultModel(), 'Qwen/Qwen2.5-Coder-32B-Instruct-fast');
+  process.env.NEBIUS_BASE_URL = 'https://api.studio.nebius.ai/v1/';
+  process.env.NEBIUS_MODEL = 'meta-llama/Llama-3.3-70B-Instruct-fast';
+  process.env.NEBIUS_API_KEY = 'nebius-secret-token-value';
+  assert.equal(nebiusBaseUrl(), 'https://api.studio.nebius.ai/v1');
+  assert.equal(defaultModel(), 'meta-llama/Llama-3.3-70B-Instruct-fast');
+  assert.equal(redact('Authorization: Bearer nebius-secret-token-value'), 'Authorization: Bearer [REDACTED]');
+  assert.equal(redact('leaked nebius-secret-token-value here'), 'leaked [REDACTED] here');
 });
 
 const claude = { hook_event_name: 'PreToolUse', session_id: 'abc', tool_name: 'Edit',
@@ -204,7 +274,7 @@ test('Codex patch and Claude Edit, Write and MultiEdit deny with recovery and te
   const memory = loadMemory(cwd);
   assert.equal(memory.stats.trapsBlocked, 5);
   assert.equal(memory.bursts[0]?.lanes.length, 3);
-  assert.equal(memory.stats.totalOutputTokens, race[defaultProvider()].totalOutputTokens * 5);
+  assert.equal(memory.stats.totalOutputTokens, 270 * 5);
   assert.deepEqual(loadSession(cwd, 'abc'), {});
 });
 
@@ -242,7 +312,7 @@ test('Codex shell_command and Claude Bash track failures and steer post-tool rep
   }
 });
 
-test('warn steers before execution, observe records history without calling Fireworks', async context => {
+test('warn steers before execution, observe records history without calling Nebius', async context => {
   const cwd = repo(context);
   const path = join(cwd, '.sigtrap/config.json');
   writeJson(path, { mode: 'warn' });
@@ -271,20 +341,20 @@ test('protected content stays out of prompts and credentials stay out of persist
   assert.doesNotMatch(JSON.stringify([loadSession(cwd, 'abc'), loadMemory(cwd)]), /private-value/i);
 });
 
-test('CLI init merges idempotently, allow persists, hook stays silent and stats distinguishes missing measurements', context => {
+test('CLI init merges idempotently, allow persists, hook stays silent, render prints OpenUI card, and stats reports Nebius', context => {
   const cwd = repo(context);
   const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
-  const run = (...args: string[]) => execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), cli, ...args], {
-    cwd, encoding: 'utf8', input: JSON.stringify(claude),
+  const run = (input: string, ...args: string[]) => execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), cli, ...args], {
+    cwd, encoding: 'utf8', input,
   });
   const files = ['.codex/hooks.json', '.claude/settings.json'];
   const original = { matcher: 'Custom', hooks: [{ type: 'command', command: 'custom' }] };
   for (const file of files) writeJson(join(cwd, file), { other: true, hooks: { PreToolUse: [original] } });
   writeJson(join(cwd, '.sigtrap/config.json'), { protectedGlobs: ['custom/**'] });
-  run('init', '--mode', 'warn');
+  run('', 'init', '--mode', 'warn');
   const fp = detectTrap(tamper).fingerprint;
-  run('allow', fp, 'intentional change');
-  run('init');
+  run('', 'allow', fp, 'intentional change');
+  run('', 'init');
   for (const file of files) {
     const data = JSON.parse(readFileSync(join(cwd, file), 'utf8'));
     assert.equal(data.other, true);
@@ -296,6 +366,9 @@ test('CLI init merges idempotently, allow persists, hook stays silent and stats 
   assert.equal(loadConfig(cwd).mode, 'warn');
   assert.deepEqual(loadConfig(cwd).protectedGlobs, ['custom/**']);
   assert.equal(loadMemory(cwd).allows[fp]?.reason, 'intentional change');
-  assert.equal(run('hook'), '');
-  assert.match(run('stats'), /n\/a tok\/s/);
+  assert.equal(run(JSON.stringify(claude), 'hook'), '');
+  assert.match(run('', 'stats'), /Nebius: .*n\/a tok\/s/);
+  const rendered = run(cleanPassOpenUI(0.1, 'Edit', 'src/price.ts'), 'render');
+  assert.match(rendered, /SIGTRAP · Clean Pass/);
+  assert.match(rendered, /Allowed in <1 ms/);
 });

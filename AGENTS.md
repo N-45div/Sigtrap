@@ -1,11 +1,10 @@
-# Working on sigtrap
-
-Read `SPEC.md` first.
+# Working on sigtrap (Burn the Chat — OpenUI + Nebius)
 
 ## Rules
 - TypeScript, Node 22+, ES modules (`.js` extensions in relative imports).
 - Strict TypeScript (`tsc --noEmit` must pass with 0 errors).
-- Zero fake or hardcoded telemetry numbers. Every `ttftMs`, `decodeMs`, `outputTokens`, `decodeTokPerSec`, and `servedModel` comes from real Fireworks responses via `src/fireworks.ts`.
+- Inference runs exclusively on **Nebius** (`src/nebius.ts`, `NEBIUS_API_KEY`).
+- Generative UI uses official **OpenUI** (`@openuidev/lang-core` on server/CLI + `@openuidev/browser-bundle` `Renderer` & `openuiChatLibrary` in browser).
+- Zero fake or hardcoded telemetry numbers. Every `ttftMs`, `decodeMs`, `outputTokens`, `decodeTokPerSec`, and `servedModel` comes from real Nebius responses.
 - Never log, print, or commit API keys or `.env.local`.
-- Core modules (`src/detector.ts`, `src/recovery.ts`, `src/fireworks.ts`, `src/app.ts`) must remain runtime-neutral (no `node:fs` in `src/app.ts` or `src/worker.ts`) so Cloudflare Workers deployment works cleanly.
-- Keep unit tests fast and deterministic (mock `fireworksChat` in unit tests; real API calls happen only in `spikes/` and `scripts/`).
+- Core modules (`src/detector.ts`, `src/openui.ts`, `src/recovery.ts`, `src/nebius.ts`, `src/app.ts`) must remain runtime-neutral (no `node:fs`) so Cloudflare Workers works cleanly.

@@ -2,7 +2,8 @@ import '../src/env.js';
 import '../src/keepalive.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { detectTrap, type SessionHistory, type ToolEvent, type TrapKind } from '../src/detector.js';
-import { runRecoveryBurst } from '../src/recovery.js';
+import { hasNebiusKey } from '../src/provider.js';
+import { streamOpenUISurface } from '../src/recovery.js';
 
 interface EvalCase {
   id: string;
@@ -282,23 +283,21 @@ const rows = cases.map((c) => {
   return { id: c.id, expected: c.expectedTrap, got: sig.kind, ok, detectorMs: Math.round(ms * 1000) / 1000 };
 });
 
-// Run 1 live Fireworks 3-lane verification on the primary tamper case if keys exist
-let liveBurst = null;
-if (process.env.FIREWORKS_SERVERLESS_API_KEY || process.env.FIREWORKS_API_KEY) {
+// Run 1 live Nebius + OpenUI Lang verification on the primary tamper case if NEBIUS_API_KEY exists
+let liveOpenUI = null;
+if (hasNebiusKey()) {
   const sample = cases[0]!;
   const sig = detectTrap(sample.event, {});
-  const res = await runRecoveryBurst({ event: sample.event, signal: sig });
-  liveBurst = {
+  const res = await streamOpenUISurface({ event: sample.event, signal: sig });
+  liveOpenUI = {
     provider: res.provider,
-    verdict: res.verdict,
-    stats: res.stats,
-    lanes: res.lanes.map((l) => ({
-      lane: l.lane,
-      servedModel: l.servedModel,
-      ttftMs: l.ttftMs ? Math.round(l.ttftMs) : null,
-      decodeTokPerSec: l.decodeTokPerSec,
-      outputTokens: l.outputTokens,
-    })),
+    model: res.model,
+    statementCount: res.statementCount,
+    parseErrors: res.parseErrors,
+    ttftMs: res.telemetry.ttftMs ? Math.round(res.telemetry.ttftMs) : null,
+    decodeTokPerSec: res.telemetry.decodeTokPerSec,
+    outputTokens: res.telemetry.outputTokens,
+    error: res.telemetry.error,
   };
 }
 
@@ -314,7 +313,7 @@ const out = {
   falsePositives,
   detectorP50Ms: Math.round(p50 * 1000) / 1000,
   detectorP95Ms: Math.round(p95 * 1000) / 1000,
-  liveBurst,
+  liveOpenUI,
   rows,
 };
 
