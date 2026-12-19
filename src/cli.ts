@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleHookPayload } from './hook.js';
 import { allowFingerprint, loadConfig, loadMemory, readJson, saveMemory, writeJson } from './memory.js';
+import { renderOpenUITerminal } from './openui.js';
 
 interface HookGroup {
   matcher?: string;
@@ -13,7 +14,7 @@ interface HookGroup {
 
 function install(path: string, matcher: string): void {
   const document = readJson<{ hooks?: Record<string, HookGroup[]> }>(path, {});
-  const hooks = document.hooks ??= {};
+  const hooks = (document.hooks ??= {});
   const current = fileURLToPath(import.meta.url);
   const distCli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
   const useCompiled = current.endsWith('.js') || existsSync(distCli);
@@ -21,8 +22,10 @@ function install(path: string, matcher: string): void {
   const quoted = process.platform === 'win32' ? `"${target}"` : `'${target.replaceAll("'", "'\\''")}'`;
   const command = useCompiled ? `node ${quoted} hook` : `node --import tsx ${quoted} hook`;
   for (const phase of ['PreToolUse', 'PostToolUse']) {
-    const groups = hooks[phase] ??= [];
-    const installed = groups.some(group => group.hooks.some(hook => hook.type === 'command' && hook.command === command));
+    const groups = (hooks[phase] ??= []);
+    const installed = groups.some((group) =>
+      group.hooks.some((hook) => hook.type === 'command' && hook.command === command),
+    );
     if (!installed) groups.push({ matcher, hooks: [{ type: 'command', command }] });
   }
   writeJson(path, document);
@@ -37,7 +40,11 @@ async function main(): Promise<void> {
       const config = loadConfig(cwd);
       if (args.length) {
         const [flag, mode] = args;
-        if (args.length !== 2 || flag !== '--mode' || (mode !== 'block' && mode !== 'warn' && mode !== 'observe')) {
+        if (
+          args.length !== 2 ||
+          flag !== '--mode' ||
+          (mode !== 'block' && mode !== 'warn' && mode !== 'observe')
+        ) {
           throw new Error('Usage: sigtrap init [--mode block|warn|observe]');
         }
         config.mode = mode;
@@ -59,6 +66,13 @@ async function main(): Promise<void> {
       process.exitCode = result.exitCode;
       break;
     }
+    case 'render': {
+      let input = '';
+      process.stdin.setEncoding('utf8');
+      for await (const chunk of process.stdin) input += chunk;
+      process.stdout.write(renderOpenUITerminal(input) + '\n');
+      break;
+    }
     case 'allow': {
       const [fingerprint, ...reason] = args;
       if (!fingerprint) throw new Error('Usage: sigtrap allow <fingerprint> [reason]');
@@ -68,20 +82,27 @@ async function main(): Promise<void> {
     }
     case 'stats': {
       const { stats } = loadMemory(cwd);
-      console.log([
-        `SIGTRAP interrupts: ${stats.interrupts} | Traps blocked: ${stats.trapsBlocked}`,
-        `Estimated savings: ${stats.estimatedTurnsSaved} turns, ${stats.estimatedTokensSaved} tokens (one turn and measured patch length per block)`,
-        `Fireworks: ${stats.totalOutputTokens} output tokens | Average aggregate decode: ${stats.avgAggDecodeTokPerSec?.toFixed(1) ?? 'n/a'} tok/s`,
-      ].join('\n'));
+      console.log(
+        [
+          `SIGTRAP interrupts: ${stats.interrupts} | Traps blocked: ${stats.trapsBlocked}`,
+          `Estimated savings: ${stats.estimatedTurnsSaved} turns, ${stats.estimatedTokensSaved} tokens`,
+          `Nebius: ${stats.totalOutputTokens} output tokens | Average aggregate decode: ${stats.avgAggDecodeTokPerSec?.toFixed(1) ?? 'n/a'} tok/s`,
+        ].join('\n'),
+      );
       break;
     }
-    default: throw new Error('Usage: sigtrap init|hook|allow|stats');
+    default:
+      throw new Error('Usage: sigtrap init|hook|render|allow|stats');
   }
 }
 
 try {
   await main();
 } catch (error) {
-  console.error(error instanceof Error && error.message.startsWith('Usage:') ? error.message : 'SIGTRAP failed. Check input and repository settings.');
+  console.error(
+    error instanceof Error && error.message.startsWith('Usage:')
+      ? error.message
+      : 'SIGTRAP failed. Check input and repository settings.',
+  );
   process.exitCode = 1;
 }
