@@ -9,7 +9,7 @@ for (const file of ['index.html', 'app.js', 'style.css']) {
 }
 
 const csp =
-  "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'";
+  "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' https://cdn.jsdelivr.net data:; connect-src 'self'; object-src 'none'; base-uri 'none'";
 
 writeFileSync(
   new URL('_headers', out),
@@ -26,4 +26,4 @@ writeFileSync(
   ].join('\n'),
 );
 
-console.log('Built .worker-assets/ for Cloudflare Workers.');
+console.log('Built .worker-assets/ for Cloudflare Workers (OpenUI + Nebius).');

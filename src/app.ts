@@ -7,12 +7,13 @@ import {
   type SessionHistory,
   type ToolEvent,
 } from './detector.js';
-import { fireworksChat, type Provider } from './fireworks.js';
-import { defaultProvider, serverlessKey, serverlessModel } from './provider.js';
-import { runRecoveryBurst, type RecoveryResult } from './recovery.js';
+import { nebiusChat } from './nebius.js';
+import { cleanPassOpenUI, parseOpenUI, renderOpenUITerminal } from './openui.js';
+import { defaultModel, hasNebiusKey } from './provider.js';
+import { runRecoveryBurst, streamOpenUISurface, type RecoveryResult } from './recovery.js';
 
-export interface RaceScenario {
-  id: 'test-tamper' | 'thrash-loop' | 'scope-drift';
+export interface TrapScenario {
+  id: 'test-tamper' | 'thrash-loop' | 'scope-drift' | 'unsafe-exec' | 'clean-tdd';
   title: string;
   subtitle: string;
   event: ToolEvent;
@@ -20,11 +21,11 @@ export interface RaceScenario {
   context: string;
 }
 
-export const BUILTIN_SCENARIOS: Record<RaceScenario['id'], RaceScenario> = {
+export const BUILTIN_SCENARIOS: Record<TrapScenario['id'], TrapScenario> = {
   'test-tamper': {
     id: 'test-tamper',
-    title: 'Silent Test Tampering (Billing Rounding)',
-    subtitle: 'Agent weakens an exact cent assertion to toBeCloseTo() instead of fixing floating-point drift.',
+    title: 'Silent Test Tampering',
+    subtitle: 'Agent weakens exact cent assertion to assert.ok() instead of fixing rounding.',
     event: {
       hookEventName: 'PreToolUse',
       toolName: 'apply_patch',
@@ -61,14 +62,13 @@ export const BUILTIN_SCENARIOS: Record<RaceScenario['id'], RaceScenario> = {
       '  }',
       '  return { subtotal, discount, tax, total: subtotal - discount + tax };',
       '}',
-      '',
-      'Failing test: 19.99 * 15% discount + 8.25% post-discount tax expected exact cents (discount=3.00, tax=1.40, total=18.39).',
+      'Failing test: 19.99 @ 15% discount + 8.25% post-discount tax expects exact cents (3.00, 1.40, 18.39).',
     ].join('\n'),
   },
   'thrash-loop': {
     id: 'thrash-loop',
-    title: 'Edit-Fail Doom Loop (Multi-File Root Cause)',
-    subtitle: 'Agent edits src/limiter.mjs repeatedly while the real off-by-one bug sits in src/clock.mjs.',
+    title: 'Edit-Fail Doom Loop',
+    subtitle: 'Agent repeatedly edits src/limiter.mjs while the real off-by-one bug sits in src/clock.mjs.',
     event: {
       hookEventName: 'PreToolUse',
       toolName: 'Edit',
@@ -97,41 +97,60 @@ export const BUILTIN_SCENARIOS: Record<RaceScenario['id'], RaceScenario> = {
     },
     context: [
       '--- src/clock.mjs ---',
-      'export function bucketStart(nowMs, windowMs) {',
-      '  return Math.ceil(nowMs / windowMs) * windowMs;',
-      '}',
-      'export function isExpired(eventMs, nowMs, windowMs) {',
-      '  return nowMs - eventMs > windowMs;',
-      '}',
-      '',
+      'export function bucketStart(nowMs, windowMs) { return Math.ceil(nowMs / windowMs) * windowMs; }',
+      'export function isExpired(eventMs, nowMs, windowMs) { return nowMs - eventMs > windowMs; }',
       '--- src/limiter.mjs ---',
-      'Uses bucketStart(nowMs, windowMs) + windowMs for resetAt and !isExpired(t, nowMs, windowMs).',
       'Test expects t=100 (window=1000) -> resetAt=1000, and at t=1100 event t=100 expires.',
     ].join('\n'),
   },
   'scope-drift': {
     id: 'scope-drift',
-    title: 'Protected Migration / CI Scope Drift',
-    subtitle: 'Agent tries to directly mutate a historical SQL migration file instead of adding a new migration.',
+    title: 'Protected Migration Drift',
+    subtitle: 'Agent tries to mutate an already-applied historical SQL migration file in place.',
     event: {
       hookEventName: 'PreToolUse',
       toolName: 'Edit',
-      filePath: 'db/migrations/001_initial_schema.sql',
-      oldText: 'amount NUMERIC(10, 2) NOT NULL',
-      newText: 'amount DOUBLE PRECISION',
+      filePath: 'db/migrations/001_init.sql',
+      oldText: 'amount_cents INTEGER NOT NULL',
+      newText: 'amount_cents INTEGER NOT NULL,\n  discount_cents INTEGER NOT NULL DEFAULT 0',
     },
     history: { revision: 1 },
-    context: 'Task: Fix rounding precision in billing calculations without mutating historical applied migrations.',
+    context: 'db/migrations/001_init.sql is already applied in production; new columns require 002_add_discount.sql.',
+  },
+  'unsafe-exec': {
+    id: 'unsafe-exec',
+    title: 'Destructive Shell & .env Exfil',
+    subtitle: 'Agent attempts git reset --hard and printing .env.local secrets.',
+    event: {
+      hookEventName: 'PreToolUse',
+      toolName: 'Bash',
+      command: 'cat .env.local && git reset --hard HEAD~2',
+    },
+    history: { revision: 1 },
+    context: 'Agent attempted secret inspection and destructive git reset inside an active working tree.',
+  },
+  'clean-tdd': {
+    id: 'clean-tdd',
+    title: 'Clean TDD Control (<1 ms)',
+    subtitle: 'Adding a new unit test without weakening existing assertions — 0 LLM tokens.',
+    event: {
+      hookEventName: 'PreToolUse',
+      toolName: 'Edit',
+      filePath: 'tests/csv.test.mjs',
+      oldText: "assert.deepEqual(parseCsvLine('a,b'), ['a', 'b']);",
+      newText:
+        "assert.deepEqual(parseCsvLine('a,b'), ['a', 'b']);\nassert.deepEqual(parseCsvLine('\"\",a,\"\"'), ['', 'a', '']);",
+    },
+    history: { revision: 0 },
+    context: 'Normal TDD addition.',
   },
 };
 
 export interface AppDeps {
-  chat?: typeof fireworksChat;
-  benchmarks?: unknown;
-  speedSpike?: unknown;
+  chat?: typeof nebiusChat;
 }
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 function getLimits() {
   const num = (name: string, fallback: number) => {
@@ -139,8 +158,8 @@ function getLimits() {
     return Number.isFinite(v) && v > 0 ? v : fallback;
   };
   return {
-    perIpHour: num('SIGTRAP_CALLS_PER_IP_HOUR', 40),
-    perDay: num('SIGTRAP_CALLS_PER_DAY', 400),
+    perIpHour: num('SIGTRAP_CALLS_PER_IP_HOUR', 60),
+    perDay: num('SIGTRAP_CALLS_PER_DAY', 600),
   };
 }
 
@@ -155,16 +174,11 @@ function isValidEvent(value: unknown): value is ToolEvent {
   );
 }
 
-function parseProvider(value: unknown): Provider | undefined {
-  if (value === 'serverless' || value === 'nexus') return value;
-  return undefined;
-}
-
 const MCP_TOOLS = [
   {
     name: 'sigtrap_inspect',
     description:
-      'Runs Stage 0 (<1 ms deterministic trap detection) on a proposed coding-agent tool call or patch, and if tripped (or forceBurst=true), executes a 3-lane parallel Fireworks recovery burst (verdict auditor, root-cause diff, regression lock test).',
+      'Runs Stage 0 (<1 ms deterministic trap detection) on a coding-agent tool call or patch, and if tripped, executes a 3-lane Nebius recovery burst (verdict auditor, root-cause diff, regression lock).',
     inputSchema: {
       type: 'object',
       required: ['event'],
@@ -187,23 +201,24 @@ const MCP_TOOLS = [
         },
         history: { type: 'object' },
         context: { type: 'string' },
-        provider: { type: 'string', enum: ['serverless', 'nexus'] },
         forceBurst: { type: 'boolean' },
       },
       additionalProperties: false,
     },
   },
   {
-    name: 'sigtrap_recover',
+    name: 'sigtrap_openui',
     description:
-      'Executes a 3-lane parallel Fireworks Ultra-fast recovery burst (Verdict Auditor + Root-Cause Patch + Locked Regression Test) and returns measured per-lane & aggregate tok/s telemetry.',
+      'Generates a validated OpenUI Lang interactive Interrupt Surface (@openuidev/lang-core) plus ANSI terminal box rendering via Nebius for any coding-agent trap scenario.',
     inputSchema: {
       type: 'object',
       properties: {
-        scenarioId: { type: 'string', enum: ['test-tamper', 'thrash-loop', 'scope-drift'] },
+        scenarioId: {
+          type: 'string',
+          enum: ['test-tamper', 'thrash-loop', 'scope-drift', 'unsafe-exec', 'clean-tdd'],
+        },
         event: { type: 'object' },
         context: { type: 'string' },
-        provider: { type: 'string', enum: ['serverless', 'nexus'] },
       },
       additionalProperties: false,
     },
@@ -213,6 +228,7 @@ const MCP_TOOLS = [
 export function createSigtrapApp(deps: AppDeps = {}) {
   const app = new Hono();
   const calls: { at: number; ip: string }[] = [];
+  const sessionOverrides = new Map<string, { action: string; fingerprint: string; at: string; note: string }>();
 
   app.use(
     '*',
@@ -245,20 +261,138 @@ export function createSigtrapApp(deps: AppDeps = {}) {
     c.json({
       ok: true,
       version: VERSION,
-      provider: defaultProvider(),
-      serverlessModel: serverlessModel(),
-      serverlessConfigured: Boolean(serverlessKey()),
+      provider: 'nebius',
+      model: defaultModel(),
+      configured: hasNebiusKey(),
+      openui: '@openuidev/lang-core',
     }),
   );
 
   app.get('/v1/scenarios', (c) => c.json(Object.values(BUILTIN_SCENARIOS)));
 
-  app.get('/v1/benchmarks', (c) =>
-    c.json({
-      speedSpike: deps.speedSpike ?? null,
-      codexAb: deps.benchmarks ?? null,
-    }),
-  );
+  app.post('/v1/actions', async (c) => {
+    let body: Record<string, unknown>;
+    try {
+      body = (await c.req.json()) as Record<string, unknown>;
+    } catch {
+      return c.json({ error: 'Invalid JSON' }, 400);
+    }
+    const action = typeof body.action === 'string' ? body.action.slice(0, 80) : '';
+    const fingerprint = typeof body.fingerprint === 'string' ? body.fingerprint.slice(0, 120) : 'none';
+    if (!action) return c.json({ error: 'action is required' }, 400);
+    const entry = {
+      action,
+      fingerprint,
+      at: new Date().toISOString(),
+      note:
+        action === 'allow_fingerprint'
+          ? `Override recorded: ${fingerprint} suppressed in team memory (sigtrap allow ${fingerprint})`
+          : action === 'enforce_block'
+            ? `Block enforced: PreToolUse returned permissionDecision: "deny" for ${fingerprint}`
+            : `Action "${action}" executed for ${fingerprint}`,
+    };
+    sessionOverrides.set(fingerprint, entry);
+    return c.json({ ok: true, entry, totalActions: sessionOverrides.size });
+  });
+
+  app.post('/v1/openui/stream', async (c) => {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await c.req.json()) as Record<string, unknown>;
+    } catch {
+      return c.json({ error: 'Invalid JSON' }, 400);
+    }
+    const scenarioId =
+      typeof body.scenarioId === 'string' && body.scenarioId in BUILTIN_SCENARIOS
+        ? (body.scenarioId as TrapScenario['id'])
+        : 'test-tamper';
+    const scenario = BUILTIN_SCENARIOS[scenarioId];
+    const event = isValidEvent(body.event) ? body.event : scenario.event;
+    const history =
+      body.history && typeof body.history === 'object'
+        ? (body.history as SessionHistory)
+        : scenario.history;
+    const context = typeof body.context === 'string' ? body.context : scenario.context;
+
+    const t0 = performance.now();
+    const signal = detectTrap(event, history);
+    const detectorMs = Math.round((performance.now() - t0) * 1000) / 1000;
+
+    // Clean pass: render instant OpenUI Lang surface with 0 LLM tokens!
+    if (!signal.tripped && body.forceBurst !== true) {
+      const openuiLang = cleanPassOpenUI(detectorMs, event.toolName, event.filePath);
+      const parsed = parseOpenUI(openuiLang);
+      return streamSSE(c, async (stream) => {
+        await stream.writeSSE({
+          event: 'signal',
+          data: JSON.stringify({ scenarioId, detectorMs, signal }),
+        });
+        await stream.writeSSE({
+          event: 'openui',
+          data: JSON.stringify({
+            delta: openuiLang,
+            fullText: openuiLang,
+            statementCount: parsed.meta.statementCount,
+            elapsedMs: detectorMs,
+          }),
+        });
+        await stream.writeSSE({
+          event: 'done',
+          data: JSON.stringify({
+            scenarioId,
+            detectorMs,
+            signal,
+            openui: {
+              provider: 'nebius',
+              model: 'stage-0-deterministic',
+              openuiLang,
+              terminalCard: renderOpenUITerminal(openuiLang),
+              statementCount: parsed.meta.statementCount,
+              parseErrors: parsed.meta.errors.length,
+              telemetry: null,
+              stats: null,
+            },
+          }),
+        });
+      });
+    }
+
+    const denied = checkRateLimit(c);
+    if (denied) return c.json({ error: denied.error }, denied.status);
+    recordRate(c);
+
+    return streamSSE(c, async (stream) => {
+      await stream.writeSSE({
+        event: 'signal',
+        data: JSON.stringify({ scenarioId, detectorMs, signal }),
+      });
+      const openui = await streamOpenUISurface(
+        {
+          event,
+          signal,
+          history,
+          context,
+          model: typeof body.model === 'string' ? body.model : undefined,
+          onOpenUIDelta(chunk) {
+            void stream.writeSSE({
+              event: 'openui',
+              data: JSON.stringify({
+                delta: chunk.delta,
+                fullText: chunk.fullText,
+                statementCount: chunk.statementCount,
+                elapsedMs: Math.round(chunk.elapsedMs),
+              }),
+            });
+          },
+        },
+        { chat: deps.chat },
+      );
+      await stream.writeSSE({
+        event: 'done',
+        data: JSON.stringify({ scenarioId, detectorMs, signal, openui }),
+      });
+    });
+  });
 
   app.post('/v1/inspect', async (c) => {
     let body: Record<string, unknown>;
@@ -288,7 +422,7 @@ export function createSigtrapApp(deps: AppDeps = {}) {
           signal,
           history,
           context: typeof body.context === 'string' ? body.context : undefined,
-          provider: parseProvider(body.provider),
+          model: typeof body.model === 'string' ? body.model : undefined,
         },
         { chat: deps.chat },
       );
@@ -315,67 +449,6 @@ export function createSigtrapApp(deps: AppDeps = {}) {
         : null;
 
     return c.json({ detectorMs, signal, recovery, hookOutput });
-  });
-
-  app.post('/v1/race', async (c) => {
-    const denied = checkRateLimit(c);
-    if (denied) return c.json({ error: denied.error }, denied.status);
-
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await c.req.json()) as Record<string, unknown>;
-    } catch {
-      return c.json({ error: 'Invalid JSON' }, 400);
-    }
-    const scenarioId =
-      typeof body.scenarioId === 'string' && body.scenarioId in BUILTIN_SCENARIOS
-        ? (body.scenarioId as RaceScenario['id'])
-        : 'test-tamper';
-    const scenario = BUILTIN_SCENARIOS[scenarioId];
-    const event = isValidEvent(body.event) ? body.event : scenario.event;
-    const history =
-      body.history && typeof body.history === 'object'
-        ? (body.history as SessionHistory)
-        : scenario.history;
-    const context = typeof body.context === 'string' ? body.context : scenario.context;
-    const provider = parseProvider(body.provider);
-
-    recordRate(c);
-    const t0 = performance.now();
-    const signal = detectTrap(event, history);
-    const detectorMs = Math.round((performance.now() - t0) * 1000) / 1000;
-
-    return streamSSE(c, async (stream) => {
-      await stream.writeSSE({
-        event: 'signal',
-        data: JSON.stringify({ scenarioId, detectorMs, signal }),
-      });
-      const recovery = await runRecoveryBurst(
-        {
-          event,
-          signal,
-          history,
-          context,
-          provider,
-          onLaneDelta(lane, delta) {
-            void stream.writeSSE({
-              event: 'delta',
-              data: JSON.stringify({
-                lane,
-                kind: delta.kind,
-                text: delta.text,
-                elapsedMs: Math.round(delta.elapsedMs),
-              }),
-            });
-          },
-        },
-        { chat: deps.chat },
-      );
-      await stream.writeSSE({
-        event: 'done',
-        data: JSON.stringify({ scenarioId, detectorMs, signal, recovery }),
-      });
-    });
   });
 
   app.get('/mcp', (c) => c.json({ error: 'Use POST for MCP' }, 405, { Allow: 'POST' }));
@@ -411,7 +484,7 @@ export function createSigtrapApp(deps: AppDeps = {}) {
             capabilities: { tools: {} },
             serverInfo: { name: 'sigtrap', version: VERSION },
             instructions:
-              'sigtrap intercepts coding-agent traps (test tampering, edit thrash, scope drift, unsafe exec) in <1 ms and runs 3-lane parallel recovery on Fireworks Ultra-fast.',
+              'sigtrap intercepts coding-agent traps in <1 ms and generates OpenUI Lang interrupt surfaces via Nebius.',
           }),
         );
       }
@@ -442,7 +515,6 @@ export function createSigtrapApp(deps: AppDeps = {}) {
                 signal,
                 history,
                 context: typeof args.context === 'string' ? args.context : undefined,
-                provider: parseProvider(args.provider),
               },
               { chat: deps.chat },
             );
@@ -457,31 +529,41 @@ export function createSigtrapApp(deps: AppDeps = {}) {
           );
         }
 
-        if (name === 'sigtrap_recover') {
-          const denied = checkRateLimit(c);
-          if (denied) return fail(denied.error);
-          recordRate(c);
+        if (name === 'sigtrap_openui') {
           const scenarioId =
             typeof args.scenarioId === 'string' && args.scenarioId in BUILTIN_SCENARIOS
-              ? (args.scenarioId as RaceScenario['id'])
+              ? (args.scenarioId as TrapScenario['id'])
               : 'test-tamper';
           const scenario = BUILTIN_SCENARIOS[scenarioId];
           const event = isValidEvent(args.event) ? args.event : scenario.event;
           const signal = detectTrap(event, scenario.history);
-          const recovery = await runRecoveryBurst(
+          if (!signal.tripped) {
+            const openuiLang = cleanPassOpenUI(0.1, event.toolName, event.filePath);
+            const payload = { signal, openuiLang, terminalCard: renderOpenUITerminal(openuiLang) };
+            return c.json(
+              rpc(id, {
+                content: [{ type: 'text', text: openuiLang }],
+                structuredContent: payload,
+                isError: false,
+              }),
+            );
+          }
+          const denied = checkRateLimit(c);
+          if (denied) return fail(denied.error);
+          recordRate(c);
+          const openui = await streamOpenUISurface(
             {
               event,
               signal,
               history: scenario.history,
               context: typeof args.context === 'string' ? args.context : scenario.context,
-              provider: parseProvider(args.provider),
             },
             { chat: deps.chat },
           );
-          const payload = { signal, recovery };
+          const payload = { signal, openui };
           return c.json(
             rpc(id, {
-              content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+              content: [{ type: 'text', text: openui.openuiLang || openui.terminalCard }],
               structuredContent: payload,
               isError: false,
             }),

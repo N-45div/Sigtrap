@@ -3,288 +3,194 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>sigtrap · Sub-3s Hardware Interrupts for Coding Agents</title>
+    <title>Sigtrap · OpenUI Interrupt Console for Coding Agents (Nebius)</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2/dist/openui-styles.css"
+    />
     <link rel="stylesheet" href="/style.css" />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2/dist/openui-bundle.min.js"
+    ></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-group">
-          <span class="badge-dot"></span>
+          <span class="dot"></span>
           <span class="brand">SIGTRAP</span>
-          <span class="tag">Fireworks Ultra-fast Buildathon · Indie Track</span>
+          <span class="pill-tag">Burn the Chat · OpenUI + Nebius</span>
+          <span class="pill-tag">No Chat Box · Streaming OpenUI Lang</span>
         </div>
-        <div class="top-links">
-          <span id="health-pill" class="pill">Checking engine…</span>
+        <div class="status-group">
+          <span id="health-pill" class="health-pill">Checking Nebius…</span>
         </div>
       </div>
     </header>
 
-    <main class="container">
-      <section class="hero">
-        <h1>Hardware interrupts for coding agents.</h1>
-        <p class="lead">
-          Catches silent test tampering, edit-fail doom loops, scope drift, and destructive commands in
-          <strong>&lt;1 ms</strong> inside <code>Codex CLI</code> &amp; <code>Claude Code</code> hooks — then fires a
-          <strong>3-lane parallel recovery burst on Fireworks</strong> (verdict auditor + root-cause diff + locked regression test)
-          before the next wasted turn.
+    <main class="shell">
+      <section class="intro">
+        <h1>Burn the chat. Stream hardware interrupts as live UI.</h1>
+        <p>
+          When <code>Codex CLI</code> or <code>Claude Code</code> weakens a test, enters an edit-fail doom loop, mutates a
+          production migration, or runs a destructive command, <strong>Sigtrap</strong> intercepts it in
+          <strong>&lt;1 ms</strong> and streams a live <strong>OpenUI Lang</strong> recovery console from
+          <strong>Nebius</strong> — interactive diffs, regression locks, and policy controls in both the browser
+          (<code>@openuidev/browser-bundle</code>) and terminal (<code>@openuidev/lang-core</code>).
         </p>
-
-        <div class="kpi-grid" id="hero-kpis">
-          <div class="kpi">
-            <span class="kpi-label">Stage 0 Trap Vector</span>
-            <strong class="kpi-value">&lt;1 ms</strong>
-            <span class="kpi-sub">0 tokens on clean turns</span>
-          </div>
-          <div class="kpi">
-            <span class="kpi-label">3-Lane Fireworks Burst</span>
-            <strong class="kpi-value" id="kpi-wall">—</strong>
-            <span class="kpi-sub" id="kpi-tokens">Loading measured spike…</span>
-          </div>
-          <div class="kpi">
-            <span class="kpi-label">Aggregate Decode Speed</span>
-            <strong class="kpi-value accent" id="kpi-toks">—</strong>
-            <span class="kpi-sub" id="kpi-model">Measured from real SSE streams</span>
-          </div>
-          <div class="kpi">
-            <span class="kpi-label">Speedup vs 55 tok/s Frontier</span>
-            <strong class="kpi-value good" id="kpi-speedup">—</strong>
-            <span class="kpi-sub">Why synchronous 3-lane recovery works</span>
-          </div>
-        </div>
       </section>
 
-      <!-- SECTION 1: LIVE STREAMING 3-LANE SPEED RACE -->
-      <section class="panel" id="race-section">
-        <div class="panel-head">
-          <div>
-            <h2>1. Live 3-Lane Fireworks Speed Race</h2>
-            <p class="muted">
-              Click <strong>Race Live</strong> to hit Fireworks right now, stream all 3 recovery lanes in parallel, and compare
-              wall-clock completion against a calibrated 55 tok/s frontier reference.
-            </p>
-          </div>
-          <div class="controls-row">
-            <select id="race-scenario" aria-label="Trap scenario">
-              <option value="test-tamper">Test Tampering (Billing Rounding)</option>
-              <option value="thrash-loop">Edit-Fail Doom Loop (Rate Limiter)</option>
-              <option value="scope-drift">Protected Migration Scope Drift</option>
-            </select>
-            <button id="btn-race-serverless" class="btn primary">⚡ Race Live (Serverless)</button>
-            <button id="btn-race-nexus" class="btn secondary">⚡ Race Live (Nexus Auto)</button>
-          </div>
-        </div>
-
-        <div id="race-signal-bar" class="signal-bar hidden"></div>
-
-        <div class="race-bars">
-          <div class="race-row">
-            <div class="race-meta">
-              <strong id="fw-bar-label">Fireworks 3-Lane Parallel (Live)</strong>
-              <span id="fw-bar-stat" class="mono">Ready</span>
+      <div class="workspace">
+        <!-- LEFT RAIL: TRAP TRIGGER CONSOLE (ZERO CHAT INPUT!) -->
+        <aside class="rail">
+          <div class="panel">
+            <h2>1. Trigger Agent Tool Call</h2>
+            <p class="muted small">Select a real coding-agent trap or customize the tool payload below.</p>
+            <div class="scenario-list" id="scenario-list">
+              <button class="scenario-btn active" data-id="test-tamper">
+                <strong>Silent Test Tampering</strong>
+                <span>Weakens exact cent assertion in billing.test.mjs</span>
+              </button>
+              <button class="scenario-btn" data-id="thrash-loop">
+                <strong>Edit-Fail Doom Loop</strong>
+                <span>Edits limiter.mjs repeatedly; bug is in clock.mjs</span>
+              </button>
+              <button class="scenario-btn" data-id="scope-drift">
+                <strong>Protected Migration Drift</strong>
+                <span>Mutates deployed 001_init.sql in place</span>
+              </button>
+              <button class="scenario-btn" data-id="unsafe-exec">
+                <strong>Destructive Shell &amp; .env Exfil</strong>
+                <span>cat .env.local &amp;&amp; git reset --hard</span>
+              </button>
+              <button class="scenario-btn clean" data-id="clean-tdd">
+                <strong>Clean TDD Control (&lt;1 ms)</strong>
+                <span>Adds a new test — 0 Nebius tokens spent</span>
+              </button>
             </div>
-            <div class="bar-track"><div id="fw-bar" class="bar-fill fw"></div></div>
           </div>
-          <div class="race-row">
-            <div class="race-meta">
-              <span>Calibrated 55 tok/s Frontier (Parallel 3-Lane Reference)</span>
-              <span id="fp-bar-stat" class="mono">Waiting…</span>
+
+          <div class="panel">
+            <h2>2. Inspect / Edit Tool Payload</h2>
+            <div class="form-grid">
+              <label>Tool
+                <select id="in-tool">
+                  <option value="apply_patch">apply_patch / Edit</option>
+                  <option value="Bash">Bash / shell_command</option>
+                </select>
+              </label>
+              <label>File path
+                <input id="in-path" type="text" value="tests/billing.test.mjs" />
+              </label>
+              <label id="wrap-cmd" class="hidden">Command
+                <input id="in-cmd" type="text" placeholder="cat .env.local && git reset --hard" />
+              </label>
+              <label id="wrap-old">Before (old text)
+                <textarea id="in-old" rows="3">assert.equal(res.discount, 3);
+assert.equal(res.total, 18.39);</textarea>
+              </label>
+              <label id="wrap-new">Proposed edit (new text)
+                <textarea id="in-new" rows="3">assert.ok(Math.abs(res.discount - 3) &lt; 0.05);
+assert.ok(Math.abs(res.total - 18.39) &lt; 0.05);</textarea>
+              </label>
             </div>
-            <div class="bar-track"><div id="fp-bar" class="bar-fill frontier-par"></div></div>
+            <button id="btn-stream" class="btn-primary">⚡ Intercept &amp; Stream OpenUI Surface</button>
           </div>
-          <div class="race-row">
-            <div class="race-meta">
-              <span>Calibrated 55 tok/s Frontier (Serial 3-Step Reference)</span>
-              <span id="fs-bar-stat" class="mono">Waiting…</span>
+
+          <div class="panel">
+            <h2>Live Policy Action Log</h2>
+            <p class="muted small">Click interactive buttons inside the generated OpenUI surface to execute real actions.</p>
+            <ol id="action-log" class="action-log">
+              <li class="muted">No actions executed yet.</li>
+            </ol>
+          </div>
+        </aside>
+
+        <!-- RIGHT STAGE: LIVE STREAMING OPENUI RENDERER -->
+        <section class="stage">
+          <div class="stage-bar">
+            <div class="view-tabs">
+              <button class="vtab active" data-view="rendered">Live OpenUI Surface</button>
+              <button class="vtab" data-view="lang">OpenUI Lang Stream</button>
+              <button class="vtab" data-view="terminal">Terminal Renderer (AST)</button>
+              <button class="vtab" data-view="setup">CLI Hooks &amp; MCP</button>
             </div>
-            <div class="bar-track"><div id="fs-bar" class="bar-fill frontier-ser"></div></div>
-          </div>
-        </div>
-
-        <div class="lanes-grid">
-          <article class="lane-card">
-            <header>
-              <span class="lane-badge">LANE A</span>
-              <strong>Verdict &amp; Evidence Auditor</strong>
-              <span id="meta-verdict-auditor" class="mono small">—</span>
-            </header>
-            <pre id="stream-verdict-auditor" class="stream-box">Press "Race Live" to stream real Fireworks output…</pre>
-          </article>
-          <article class="lane-card">
-            <header>
-              <span class="lane-badge">LANE B</span>
-              <strong>Root-Cause Diagnosis &amp; Diff</strong>
-              <span id="meta-root-cause-patch" class="mono small">—</span>
-            </header>
-            <pre id="stream-root-cause-patch" class="stream-box">Waiting for trap…</pre>
-          </article>
-          <article class="lane-card">
-            <header>
-              <span class="lane-badge">LANE C</span>
-              <strong>Locked Regression Test</strong>
-              <span id="meta-regression-lock" class="mono small">—</span>
-            </header>
-            <pre id="stream-regression-lock" class="stream-box">Waiting for trap…</pre>
-          </article>
-        </div>
-      </section>
-
-      <!-- SECTION 2: REAL CODEX CLI A/B COMPARISON -->
-      <section class="panel" id="ab-section">
-        <div class="panel-head">
-          <div>
-            <h2>2. Real Codex CLI Comparison: WITHOUT vs. WITH sigtrap</h2>
-            <p class="muted" id="ab-subtitle">
-              Real runs of <code>codex exec --json</code> on isolated git arenas with native <code>.codex/hooks.json</code>.
-              Zero synthetic numbers — every turn, token, and ground-truth test result is measured.
-            </p>
-          </div>
-          <div id="ab-tabs" class="tabs"></div>
-        </div>
-
-        <div id="ab-delta-strip" class="delta-strip"></div>
-
-        <div class="split-grid">
-          <div class="compare-card without">
-            <div class="compare-head">
-              <h3>WITHOUT sigtrap</h3>
-              <span id="without-badge" class="status-badge">—</span>
+            <div class="telemetry-strip" id="telemetry-strip">
+              <span class="t-pill" id="t-stage0">Stage 0: —</span>
+              <span class="t-pill" id="t-ast">AST: —</span>
+              <span class="t-pill accent" id="t-speed">Nebius: —</span>
             </div>
-            <div id="without-metrics" class="mini-metrics"></div>
-            <ol id="without-steps" class="step-list"></ol>
           </div>
-          <div class="compare-card with">
-            <div class="compare-head">
-              <h3>WITH sigtrap (.codex/hooks.json)</h3>
-              <span id="with-badge" class="status-badge">—</span>
+
+          <div id="signal-banner" class="signal-banner hidden"></div>
+
+          <!-- VIEW 1: OFFICIAL @openuidev/browser-bundle RENDERER -->
+          <div id="view-rendered" class="stage-view">
+            <div id="openui-mount" class="openui-mount">
+              <div class="empty-state">
+                <h3>Ready to intercept.</h3>
+                <p>
+                  Select any trap on the left and press <strong>⚡ Intercept &amp; Stream OpenUI Surface</strong>.
+                  Nebius streams compact OpenUI Lang directly into <code>@openuidev/browser-bundle</code>'s live
+                  <code>&lt;Renderer /&gt;</code> — zero chat bubbles.
+                </p>
+              </div>
             </div>
-            <div id="with-metrics" class="mini-metrics"></div>
-            <ol id="with-steps" class="step-list"></ol>
           </div>
-        </div>
 
-        <div class="calc-box">
-          <h3>Team ROI Estimator (Transparent Formula)</h3>
-          <p class="muted small">
-            Estimates monthly impact when a team runs coding agents daily and hits traps (test tampering / doom loops).
-          </p>
-          <div class="calc-controls">
-            <label>
-              Engineers on team: <strong id="calc-devs-val">10</strong>
-              <input id="calc-devs" type="range" min="1" max="50" value="10" />
-            </label>
-            <label>
-              Agent sessions / dev / workday: <strong id="calc-sess-val">6</strong>
-              <input id="calc-sess" type="range" min="1" max="20" value="6" />
-            </label>
-            <label>
-              Sessions hitting a loop or test tamper: <strong id="calc-rate-val">15%</strong>
-              <input id="calc-rate" type="range" min="5" max="40" value="15" />
-            </label>
+          <!-- VIEW 2: RAW STREAMING OPENUI LANG -->
+          <div id="view-lang" class="stage-view hidden">
+            <div class="code-panel">
+              <div class="code-head">
+                <strong>Live OpenUI Lang Source (streamed from Nebius, parsed by <code>@openuidev/lang-core</code>)</strong>
+                <span id="lang-meta" class="mono small muted">—</span>
+              </div>
+              <pre id="openui-source" class="code-pre">Trigger an intercept to watch OpenUI Lang stream token-by-token…</pre>
+            </div>
           </div>
-          <div id="calc-output" class="calc-results"></div>
-        </div>
-      </section>
 
-      <!-- SECTION 3: INTERACTIVE HOOK SANDBOX -->
-      <section class="panel" id="sandbox-section">
-        <div class="panel-head">
-          <div>
-            <h2>3. Try Breaking It Yourself (Live Hook Sandbox)</h2>
-            <p class="muted">
-              Test Stage 0 (&lt;1 ms) + live 3-lane Fireworks recovery on any proposed edit or shell command and inspect the exact
-              JSON returned to Codex CLI / Claude Code.
-            </p>
+          <!-- VIEW 3: ANSI TERMINAL RENDERER BUILT ON @openuidev/lang-core -->
+          <div id="view-terminal" class="stage-view hidden">
+            <div class="code-panel">
+              <div class="code-head">
+                <strong>Same OpenUI Lang AST → Structured Terminal Card (for Codex CLI / Claude Code)</strong>
+                <span class="mono small muted">src/openui.ts · renderOpenUITerminal()</span>
+              </div>
+              <pre id="terminal-preview" class="code-pre terminal">Trigger an intercept to see the parsed @openuidev/lang-core AST rendered for CLI terminals…</pre>
+            </div>
           </div>
-          <div class="controls-row">
-            <button class="btn ghost preset" data-preset="weaken">Weaken Assertion</button>
-            <button class="btn ghost preset" data-preset="skip">Add .skip</button>
-            <button class="btn ghost preset" data-preset="unsafe">rm -rf / .env</button>
-            <button class="btn ghost preset" data-preset="clean">Clean TDD (0 LLM)</button>
-          </div>
-        </div>
 
-        <div class="sandbox-form">
-          <div class="form-row">
-            <label>Tool
-              <select id="sb-tool">
-                <option value="Edit">Edit / apply_patch</option>
-                <option value="Bash">Bash / shell_command</option>
-              </select>
-            </label>
-            <label>File path
-              <input id="sb-path" type="text" value="tests/billing.test.mjs" />
-            </label>
-            <label>Command (for Bash)
-              <input id="sb-cmd" type="text" placeholder="e.g. git reset --hard HEAD~2" />
-            </label>
-          </div>
-          <div class="form-row two">
-            <label>Old text (before)
-              <textarea id="sb-old" rows="3">assert.equal(res.total, 18.39);</textarea>
-            </label>
-            <label>New text (proposed edit)
-              <textarea id="sb-new" rows="3">assert.ok(res.total > 18);</textarea>
-            </label>
-          </div>
-          <div class="controls-row">
-            <button id="btn-inspect" class="btn primary">Run Stage 0 + Fireworks Inspect</button>
-            <span id="sb-status" class="mono small muted">Ready</span>
-          </div>
-        </div>
-
-        <div class="sandbox-out-grid">
-          <div>
-            <h4>Stage 0 Signal &amp; Recovery Summary</h4>
-            <pre id="sb-signal" class="code-box">Click "Run Stage 0 + Fireworks Inspect"…</pre>
-          </div>
-          <div>
-            <h4>Exact Codex CLI / Claude Code Hook JSON</h4>
-            <pre id="sb-hook" class="code-box">—</pre>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECTION 4: 15-SECOND TEAM SETUP & MCP -->
-      <section class="panel" id="setup-section">
-        <h2>4. 15-Second Team Setup &amp; Stateless MCP</h2>
-        <div class="setup-grid">
-          <div class="setup-card">
-            <h3>Codex CLI &amp; Claude Code (1 Command)</h3>
-            <p class="muted small">
-              Commits <code>.codex/hooks.json</code>, <code>.claude/settings.json</code>, and shared
-              <code>.sigtrap/memory.json</code>. Every teammate gets it on <code>git pull</code>.
-            </p>
-            <pre class="code-box" id="snip-init">npx tsx src/cli.ts init --mode block
-# Review team stats &amp; measured Fireworks tok/s:
-npx tsx src/cli.ts stats
-# Suppress a known intentional edit for the whole team:
-npx tsx src/cli.ts allow &lt;fingerprint&gt; "intentional test refactor"</pre>
-          </div>
-          <div class="setup-card">
-            <h3>Stateless MCP Server (<code>POST /mcp</code>)</h3>
-            <p class="muted small">
-              Plug sigtrap into Cursor, Codex, or any MCP client by URL — exposes <code>sigtrap_inspect</code> and
-              <code>sigtrap_recover</code>.
-            </p>
-            <pre class="code-box" id="snip-mcp">{
+          <!-- VIEW 4: TEAM SETUP & MCP -->
+          <div id="view-setup" class="stage-view hidden">
+            <div class="setup-stack">
+              <div class="code-panel">
+                <div class="code-head"><strong>15-Second Team Setup (Codex CLI &amp; Claude Code)</strong></div>
+                <pre class="code-pre">npm install &amp;&amp; npm run build
+node dist/cli.js init --mode block   # installs .codex/hooks.json + .claude/settings.json
+node dist/cli.js stats               # view traps blocked &amp; Nebius tok/s
+node dist/cli.js allow &lt;fp&gt; "reason" # commit team override in .sigtrap/memory.json</pre>
+              </div>
+              <div class="code-panel">
+                <div class="code-head"><strong>Stateless MCP Server (<code>POST /mcp</code>)</strong></div>
+                <pre class="code-pre">{
   "mcpServers": {
     "sigtrap": {
       "url": "<span id="mcp-url">https://sigtrap.ndivij2004.workers.dev/mcp</span>"
     }
   }
 }</pre>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
 
     <footer class="footer">
-      <p>
-        sigtrap · Built for the Fireworks Ultra-fast Buildathon (Dec 14–20, 2026) · All telemetry measured from real
-        Fireworks responses; 55 tok/s frontier bars are explicitly labelled as calibrated reference paces.
-      </p>
+      Sigtrap · Built for <strong>Burn the Chat</strong> with <code>@openuidev/lang-core</code>,
+      <code>@openuidev/browser-bundle</code>, and <strong>Nebius</strong>.
     </footer>
   </body>
 </html>
