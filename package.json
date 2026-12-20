@@ -16,6 +16,7 @@
     "bench:suite": "tsx scripts/bench-suite.ts",
     "demo:shoot": "node scripts/shoot-demo.mjs",
     "demo:edit": "node scripts/shoot-demo.mjs --edit-only",
+    "demo:director": "node scripts/build-director-cut.mjs",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "hook": "tsx src/cli.ts hook",
