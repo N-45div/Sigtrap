@@ -6,3 +6,4 @@ dist/
 .worker-assets/
 .sigtrap/session-*.json
 benchmarks/tmp/
+demo/
