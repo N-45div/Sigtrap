@@ -5,13 +5,13 @@ function env(name: string): string | undefined {
 }
 
 export function nebiusKey(): string {
-  const key = env('NEBIUS_API_KEY');
+  const key = env('NEBIUS_API_KEY')?.trim();
   if (!key) throw new Error('NEBIUS_API_KEY is missing');
   return key;
 }
 
 export function hasNebiusKey(): boolean {
-  return Boolean(env('NEBIUS_API_KEY'));
+  return Boolean(env('NEBIUS_API_KEY')?.trim());
 }
 
 export function nebiusBaseUrl(): string {
