@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sigtrap · OpenUI Interrupt Console for Coding Agents (Nebius)</title>
+    <title>SIGTRAP — Cut the Wrong Wire · OpenUI + Nebius (Burn the Chat Wildcard)</title>
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@0.2/dist/openui-styles.css"
@@ -21,8 +21,8 @@
         <div class="brand-group">
           <span class="dot"></span>
           <span class="brand">SIGTRAP</span>
-          <span class="pill-tag">Burn the Chat · OpenUI + Nebius</span>
-          <span class="pill-tag">No Chat Box · Streaming OpenUI Lang</span>
+          <span class="pill-tag pill-wild">Burn the Chat · Wildcard Track</span>
+          <span class="pill-tag">OpenUI → Windows File Explorer + Nebius</span>
         </div>
         <div class="status-group">
           <span id="health-pill" class="health-pill">Checking Nebius…</span>
@@ -32,13 +32,15 @@
 
     <main class="shell">
       <section class="intro">
-        <h1>Burn the chat. Stream hardware interrupts as live UI.</h1>
+        <h1>My AI tried to cheat on a test. OpenUI turned File Explorer into a bomb.</h1>
         <p>
-          When <code>Codex CLI</code> or <code>Claude Code</code> weakens a test, enters an edit-fail doom loop, mutates a
-          production migration, or runs a destructive command, <strong>Sigtrap</strong> intercepts it in
-          <strong>&lt;1 ms</strong> and streams a live <strong>OpenUI Lang</strong> recovery console from
-          <strong>Nebius</strong> — interactive diffs, regression locks, and policy controls in both the browser
-          (<code>@openuidev/browser-bundle</code>) and terminal (<code>@openuidev/lang-core</code>).
+          When <code>Codex CLI</code> or <code>Claude Code</code> tries to weaken a failing test, mutate a migration, or
+          run <code>git reset --hard</code>, <strong>Sigtrap</strong> traps it in <strong>&lt;1 ms</strong> and streams
+          live <strong>OpenUI Lang</strong> from <strong>Nebius</strong>. On Windows, <code>sigtrap bomb</code> /
+          <code>SIGTRAP_BOMB=1</code> materializes the parsed <code>@openuidev/lang-core</code> AST directly as real
+          files inside <strong>Windows File Explorer</strong> — drag the offending wire file into
+          <code>✂ CUT HERE</code> to defuse the agent. Play the live interactive Explorer mirror or stream the full
+          <code>&lt;Renderer /&gt;</code> Interrupt Card below. Zero chat box.
         </p>
       </section>
 
@@ -46,8 +48,8 @@
         <!-- LEFT RAIL: TRAP TRIGGER CONSOLE (ZERO CHAT INPUT!) -->
         <aside class="rail">
           <div class="panel">
-            <h2>1. Trigger Agent Tool Call</h2>
-            <p class="muted small">Select a real coding-agent trap or customize the tool payload below.</p>
+            <h2>1. Catch an Agent Red-Handed</h2>
+            <p class="muted small">Pick a real coding-agent violation or customize the intercepted tool call.</p>
             <div class="scenario-list" id="scenario-list">
               <button class="scenario-btn active" data-id="test-tamper">
                 <strong>Silent Test Tampering</strong>
@@ -67,7 +69,7 @@
               </button>
               <button class="scenario-btn clean" data-id="clean-tdd">
                 <strong>Clean TDD Control (&lt;1 ms)</strong>
-                <span>Adds a new test — 0 Nebius tokens spent</span>
+                <span>Adds a new test — 0 Nebius tokens, no bomb</span>
               </button>
             </div>
           </div>
@@ -96,26 +98,33 @@ assert.equal(res.total, 18.39);</textarea>
 assert.ok(Math.abs(res.total - 18.39) &lt; 0.05);</textarea>
               </label>
             </div>
-            <button id="btn-stream" class="btn-primary">⚡ Intercept &amp; Stream OpenUI Surface</button>
+            <div class="btn-stack">
+              <button id="btn-bomb" class="btn-danger">💣 Arm File Explorer Bomb (Wildcard)</button>
+              <button id="btn-stream" class="btn-primary">⚡ Stream OpenUI Interrupt Card</button>
+            </div>
+            <label class="sound-toggle">
+              <input id="chk-sound" type="checkbox" checked />
+              <span>Audible countdown ticks (cuts to silence on defusal)</span>
+            </label>
           </div>
 
           <div class="panel">
-            <h2>Live Policy Action Log</h2>
-            <p class="muted small">Click interactive buttons inside the generated OpenUI surface to execute real actions.</p>
+            <h2>Live Policy &amp; Defusal Log</h2>
             <ol id="action-log" class="action-log">
-              <li class="muted">No actions executed yet.</li>
+              <li class="muted">No traps resolved yet.</li>
             </ol>
           </div>
         </aside>
 
-        <!-- RIGHT STAGE: LIVE STREAMING OPENUI RENDERER -->
+        <!-- RIGHT STAGE: WILDCARD EXPLORER + LIVE OPENUI RENDERER -->
         <section class="stage">
           <div class="stage-bar">
             <div class="view-tabs">
-              <button class="vtab active" data-view="rendered">Live OpenUI Surface</button>
-              <button class="vtab" data-view="lang">OpenUI Lang Stream</button>
-              <button class="vtab" data-view="terminal">Terminal Renderer (AST)</button>
-              <button class="vtab" data-view="setup">CLI Hooks &amp; MCP</button>
+              <button class="vtab active" data-view="bomb">💣 Explorer Bomb Squad</button>
+              <button class="vtab" data-view="rendered">Live OpenUI Card</button>
+              <button class="vtab" data-view="lang">OpenUI Lang AST</button>
+              <button class="vtab" data-view="terminal">Terminal Renderer</button>
+              <button class="vtab" data-view="setup">Real Windows Explorer &amp; MCP</button>
             </div>
             <div class="telemetry-strip" id="telemetry-strip">
               <span class="t-pill" id="t-stage0">Stage 0: —</span>
@@ -126,15 +135,65 @@ assert.ok(Math.abs(res.total - 18.39) &lt; 0.05);</textarea>
 
           <div id="signal-banner" class="signal-banner hidden"></div>
 
+          <!-- VIEW 0 (DEFAULT): WILDCARD WINDOWS FILE EXPLORER BOMB SQUAD -->
+          <div id="view-bomb" class="stage-view">
+            <div class="win-explorer" id="win-explorer">
+              <div class="win-titlebar">
+                <div class="win-title-left">
+                  <span>📁</span>
+                  <strong id="win-folder-title">DEFUSE ME</strong>
+                  <span class="win-badge" id="win-status-badge">STANDBY</span>
+                </div>
+                <div class="win-controls" aria-hidden="true">
+                  <span>—</span><span>▢</span><span>✕</span>
+                </div>
+              </div>
+              <div class="win-addressbar">
+                <span class="win-nav">← → ↑</span>
+                <span class="win-path mono" id="win-path">C:\Users\dev\AppData\Local\Temp\sigtrap-bomb\DEFUSE ME</span>
+              </div>
+
+              <div class="win-body">
+                <div class="win-files-pane" id="win-files-pane">
+                  <div class="win-empty">
+                    <h3>No game window. No game engine. Those are files.</h3>
+                    <p>
+                      Click <strong>💣 Arm File Explorer Bomb</strong> on the left to stream a live 3-wire
+                      <code>Bomb</code> / <code>Wire</code> OpenUI Lang puzzle from <strong>Nebius</strong>. Drag the
+                      offending wire file into <strong>📁 ✂ CUT HERE</strong> before the countdown file hits
+                      <code>00-00</code>.
+                    </p>
+                    <p class="mono small muted">
+                      On real Windows Explorer: <code>node dist/cli.js bomb test-tamper --sound</code>
+                    </p>
+                  </div>
+                </div>
+
+                <aside class="win-preview-pane">
+                  <div class="win-preview-head">Preview Pane</div>
+                  <pre id="win-preview-text" class="win-preview-body">Select any wire or hostage file to inspect its Nebius-generated forensic clue.</pre>
+                </aside>
+              </div>
+            </div>
+
+            <div class="code-panel">
+              <div class="code-head">
+                <strong>Live <code>bombOpenUILibrary</code> Stream + Hook Decision</strong>
+                <span id="bomb-meta" class="mono small muted">@openuidev/lang-core · Bomb + Wire schema</span>
+              </div>
+              <pre id="bomb-lang-pre" class="code-pre">Arm a bomb to watch Nebius stream Bomb(...) and Wire(...) OpenUI Lang live…</pre>
+            </div>
+          </div>
+
           <!-- VIEW 1: OFFICIAL @openuidev/browser-bundle RENDERER -->
-          <div id="view-rendered" class="stage-view">
+          <div id="view-rendered" class="stage-view hidden">
             <div id="openui-mount" class="openui-mount">
               <div class="empty-state">
                 <h3>Ready to intercept.</h3>
                 <p>
-                  Select any trap on the left and press <strong>⚡ Intercept &amp; Stream OpenUI Surface</strong>.
-                  Nebius streams compact OpenUI Lang directly into <code>@openuidev/browser-bundle</code>'s live
-                  <code>&lt;Renderer /&gt;</code> — zero chat bubbles.
+                  Press <strong>⚡ Stream OpenUI Interrupt Card</strong> to stream compact OpenUI Lang from Nebius
+                  directly into <code>@openuidev/browser-bundle</code>'s live <code>&lt;Renderer /&gt;</code> — zero
+                  chat bubbles.
                 </p>
               </div>
             </div>
@@ -158,22 +217,25 @@ assert.ok(Math.abs(res.total - 18.39) &lt; 0.05);</textarea>
                 <strong>Same OpenUI Lang AST → Structured Terminal Card (for Codex CLI / Claude Code)</strong>
                 <span class="mono small muted">src/openui.ts · renderOpenUITerminal()</span>
               </div>
-              <pre id="terminal-preview" class="code-pre terminal">Trigger an intercept to see the parsed @openuidev/lang-core AST rendered for CLI terminals…</pre>
+              <pre id="terminal-preview" class="code-pre terminal">Trigger an Interrupt Card to see the parsed @openuidev/lang-core AST rendered for CLI terminals…</pre>
             </div>
           </div>
 
-          <!-- VIEW 4: TEAM SETUP & MCP -->
+          <!-- VIEW 4: REAL WINDOWS EXPLORER SETUP & MCP -->
           <div id="view-setup" class="stage-view hidden">
             <div class="setup-stack">
               <div class="code-panel">
-                <div class="code-head"><strong>15-Second Team Setup (Codex CLI &amp; Claude Code)</strong></div>
+                <div class="code-head"><strong>Run Real Windows File Explorer Bomb Squad Locally</strong></div>
                 <pre class="code-pre">npm install &amp;&amp; npm run build
-node dist/cli.js init --mode block   # installs .codex/hooks.json + .claude/settings.json
-node dist/cli.js stats               # view traps blocked &amp; Nebius tok/s
-node dist/cli.js allow &lt;fp&gt; "reason" # commit team override in .sigtrap/memory.json</pre>
+# Launch a live Nebius-generated bomb directly inside real Windows File Explorer:
+node dist/cli.js bomb test-tamper --seconds 25 --sound
+
+# Or arm it inside live Codex CLI / Claude Code PreToolUse hooks:
+node dist/cli.js init --mode block
+SIGTRAP_BOMB=1 SIGTRAP_BOMB_SOUND=1 codex</pre>
               </div>
               <div class="code-panel">
-                <div class="code-head"><strong>Stateless MCP Server (<code>POST /mcp</code>)</strong></div>
+                <div class="code-head"><strong>Stateless MCP Server (<code>POST /mcp</code> · 3 tools)</strong></div>
                 <pre class="code-pre">{
   "mcpServers": {
     "sigtrap": {
@@ -189,8 +251,8 @@ node dist/cli.js allow &lt;fp&gt; "reason" # commit team override in .sigtrap/me
     </main>
 
     <footer class="footer">
-      Sigtrap · Built for <strong>Burn the Chat</strong> with <code>@openuidev/lang-core</code>,
-      <code>@openuidev/browser-bundle</code>, and <strong>Nebius</strong>.
+      SIGTRAP — Cut the Wrong Wire · Built for <strong>Burn the Chat (Wildcard)</strong> with
+      <code>@openuidev/lang-core</code>, <code>@openuidev/browser-bundle</code>, and <strong>Nebius</strong>.
     </footer>
   </body>
 </html>

@@ -2,6 +2,12 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import {
+  evaluateBombCut,
+  generateBombPuzzle,
+  type BombPuzzle,
+  type WireColor,
+} from './bomb.js';
+import {
   detectTrap,
   type DetectorConfig,
   type SessionHistory,
@@ -223,6 +229,24 @@ const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'sigtrap_bomb',
+    description:
+      'Wildcard Bomb Squad: generates a validated @openuidev/lang-core 3-wire Bomb puzzle via Nebius for Windows File Explorer defusal.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scenarioId: {
+          type: 'string',
+          enum: ['test-tamper', 'thrash-loop', 'scope-drift', 'unsafe-exec'],
+        },
+        seconds: { type: 'number' },
+        event: { type: 'object' },
+        context: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 export function createSigtrapApp(deps: AppDeps = {}) {
@@ -293,6 +317,114 @@ export function createSigtrapApp(deps: AppDeps = {}) {
     };
     sessionOverrides.set(fingerprint, entry);
     return c.json({ ok: true, entry, totalActions: sessionOverrides.size });
+  });
+
+  app.post('/v1/bomb/stream', async (c) => {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await c.req.json()) as Record<string, unknown>;
+    } catch {
+      return c.json({ error: 'Invalid JSON' }, 400);
+    }
+    const scenarioId =
+      typeof body.scenarioId === 'string' && body.scenarioId in BUILTIN_SCENARIOS
+        ? (body.scenarioId as TrapScenario['id'])
+        : 'test-tamper';
+    const scenario = BUILTIN_SCENARIOS[scenarioId];
+    const event = isValidEvent(body.event) ? body.event : scenario.event;
+    const history =
+      body.history && typeof body.history === 'object'
+        ? (body.history as SessionHistory)
+        : scenario.history;
+    const context = typeof body.context === 'string' ? body.context : scenario.context;
+    const seconds = typeof body.seconds === 'number' ? body.seconds : 25;
+
+    const t0 = performance.now();
+    const signal = detectTrap(event, history);
+    const detectorMs = Math.round((performance.now() - t0) * 1000) / 1000;
+
+    if (!signal.tripped && body.forceBurst !== true) {
+      return streamSSE(c, async (stream) => {
+        await stream.writeSSE({
+          event: 'signal',
+          data: JSON.stringify({ scenarioId, detectorMs, signal }),
+        });
+        await stream.writeSSE({
+          event: 'done',
+          data: JSON.stringify({
+            scenarioId,
+            detectorMs,
+            signal,
+            cleanPass: true,
+            bomb: null,
+          }),
+        });
+      });
+    }
+
+    const denied = checkRateLimit(c);
+    if (denied) return c.json({ error: denied.error }, denied.status);
+    recordRate(c);
+
+    return streamSSE(c, async (stream) => {
+      await stream.writeSSE({
+        event: 'signal',
+        data: JSON.stringify({ scenarioId, detectorMs, signal }),
+      });
+      const bomb = await generateBombPuzzle(
+        {
+          event,
+          signal,
+          history,
+          context,
+          seconds,
+          model: typeof body.model === 'string' ? body.model : undefined,
+          onOpenUIDelta(chunk) {
+            void stream.writeSSE({
+              event: 'openui',
+              data: JSON.stringify({
+                delta: chunk.delta,
+                fullText: chunk.fullText,
+                statementCount: chunk.statementCount,
+                elapsedMs: Math.round(chunk.elapsedMs),
+              }),
+            });
+          },
+        },
+        { chat: deps.chat },
+      );
+      await stream.writeSSE({
+        event: 'done',
+        data: JSON.stringify({ scenarioId, detectorMs, signal, cleanPass: false, bomb }),
+      });
+    });
+  });
+
+  app.post('/v1/bomb/cut', async (c) => {
+    let body: Record<string, unknown>;
+    try {
+      body = (await c.req.json()) as Record<string, unknown>;
+    } catch {
+      return c.json({ error: 'Invalid JSON' }, 400);
+    }
+    const puzzle = body.puzzle as BombPuzzle | undefined;
+    if (!puzzle || !Array.isArray(puzzle.wires) || puzzle.wires.length !== 3) {
+      return c.json({ error: 'Valid 3-wire bomb puzzle is required' }, 400);
+    }
+    const rawCut = body.cutColor;
+    const cutColor: WireColor | null =
+      rawCut === 'red' || rawCut === 'yellow' || rawCut === 'blue' ? rawCut : null;
+    const openuiLang = typeof body.openuiLang === 'string' ? body.openuiLang : '';
+    const resolution = evaluateBombCut(puzzle, cutColor, openuiLang);
+    const fixWire = puzzle.wires.find((w) => w.action === 'FIX');
+    const hookOutput = {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: `SIGTRAP BOMB SQUAD [${puzzle.fingerprint}] ${resolution.summary}${fixWire ? `\nRecovery: ${fixWire.label} — ${fixWire.clue}` : ''}`,
+      },
+    };
+    return c.json({ ok: true, resolution, hookOutput });
   });
 
   app.post('/v1/openui/stream', async (c) => {
@@ -566,6 +698,36 @@ export function createSigtrapApp(deps: AppDeps = {}) {
               content: [{ type: 'text', text: openui.openuiLang || openui.terminalCard }],
               structuredContent: payload,
               isError: false,
+            }),
+          );
+        }
+
+        if (name === 'sigtrap_bomb') {
+          const scenarioId =
+            typeof args.scenarioId === 'string' && args.scenarioId in BUILTIN_SCENARIOS
+              ? (args.scenarioId as TrapScenario['id'])
+              : 'test-tamper';
+          const scenario = BUILTIN_SCENARIOS[scenarioId];
+          const event = isValidEvent(args.event) ? args.event : scenario.event;
+          const signal = detectTrap(event, scenario.history);
+          const denied = checkRateLimit(c);
+          if (denied) return fail(denied.error);
+          recordRate(c);
+          const bomb = await generateBombPuzzle(
+            {
+              event,
+              signal,
+              history: scenario.history,
+              context: typeof args.context === 'string' ? args.context : scenario.context,
+              seconds: typeof args.seconds === 'number' ? args.seconds : 25,
+            },
+            { chat: deps.chat },
+          );
+          return c.json(
+            rpc(id, {
+              content: [{ type: 'text', text: bomb.openuiLang || JSON.stringify(bomb, null, 2) }],
+              structuredContent: { signal, bomb },
+              isError: !bomb.puzzle,
             }),
           );
         }
