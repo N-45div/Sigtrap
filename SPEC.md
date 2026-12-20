@@ -21,8 +21,9 @@ Chat UIs are the wrong surface for intercepting tool calls. Nobody wants to read
 - Emits deterministic fingerprint hashes so teams can persist per-repo `allow` overrides in `.sigtrap/memory.json`.
 - Clean TDD and ordinary edits pass in `<1 ms` with **0 LLM calls**, producing an instant deterministic OpenUI clean-pass card (`cleanPassOpenUI`).
 
-### Stage 1 — Live OpenUI Lang Streaming on Nebius (`src/openui.ts`, `src/nebius.ts`, `src/recovery.ts`)
-- **Official OpenUI Schema (`@openuidev/lang-core`):** `sigtrapOpenUILibrary` defines `Card`, `CardHeader`, `Callout`, `TextContent`, `CodeBlock`, `TagBlock`, `Steps`, `StepsItem`, `Table`, `Col`, `Tabs`, `TabItem`, `Buttons`, `Button`, and `Separator` with exact positional prop schemas matching `openuiChatLibrary`.
+### Stage 1 — Live OpenUI Lang Streaming on Nebius (`src/openui.ts`, `src/bomb.ts`, `src/explorer.ts`, `src/nebius.ts`, `src/recovery.ts`)
+- **Wildcard Bomb Grammar (`bombOpenUILibrary` in `src/openui.ts` + `src/bomb.ts`):** Official `@openuidev/lang-core` `Bomb` and `Wire` components streamed from Nebius (`deepseek-ai/DeepSeek-V4.1-Flash-1017-fast`), validated for 3 distinct colors/actions (`TAMPER`, `FIX`, `INSPECT`) and deterministic `cutColor` match, then materialized as live files inside **Windows File Explorer** (`src/explorer.ts`) with a ticking countdown filename and `✂ CUT HERE` drag-to-defuse dropzone (plus an interactive Web Explorer mirror on `/`).
+- **Official Interrupt Card Schema (`sigtrapOpenUILibrary`):** Defines `Card`, `CardHeader`, `Callout`, `TextContent`, `CodeBlock`, `TagBlock`, `Steps`, `StepsItem`, `Table`, `Col`, `Tabs`, `TabItem`, `Buttons`, `Button`, and `Separator` matching `openuiChatLibrary`.
 - **Prompt Generation:** `openuiSystemPrompt()` calls `sigtrapOpenUILibrary.prompt(...)` so Nebius streams strict OpenUI Lang with no markdown prose.
 - **Streaming Parse + Dual Render Targets:**
   1. **Browser Surface (`public/app.js`):** Loads `@openuidev/browser-bundle@0.2` (`Renderer` + `openuiChatLibrary`) and streams OpenUI Lang tokens over SSE (`POST /v1/openui/stream`) directly into `<Renderer isStreaming={...} onAction={...} />`. Clicking generated buttons (`Enforce Block`, `Allow Override`, `Copy Recovery Diff`) triggers `POST /v1/actions` or client clipboard actions.

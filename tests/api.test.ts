@@ -168,7 +168,7 @@ test('POST /v1/openui/stream emits SSE signal, openui chunks, and parsed done pa
   assert.equal(calls, 0);
 });
 
-test('POST /mcp exposes sigtrap_inspect and sigtrap_openui; GET /mcp returns 405', async () => {
+test('POST /mcp exposes sigtrap_inspect, sigtrap_openui, and sigtrap_bomb; GET /mcp returns 405', async () => {
   const { app } = createSigtrapApp({ chat: fakeNebiusChat });
   assert.equal((await app.request('/mcp')).status, 405);
 
@@ -182,7 +182,7 @@ test('POST /mcp exposes sigtrap_inspect and sigtrap_openui; GET /mcp returns 405
   const list = await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
   assert.deepEqual(
     list.result.tools.map((t: { name: string }) => t.name),
-    ['sigtrap_inspect', 'sigtrap_openui'],
+    ['sigtrap_inspect', 'sigtrap_openui', 'sigtrap_bomb'],
   );
 
   const call = await (

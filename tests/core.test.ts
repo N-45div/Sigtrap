@@ -241,7 +241,7 @@ test('Nebius provider config defaults, env overrides, and secret redaction', con
   delete process.env.NEBIUS_API_KEY;
   assert.equal(defaultProvider(), 'nebius');
   assert.equal(nebiusBaseUrl(), 'https://api.tokenfactory.nebius.com/v1');
-  assert.equal(defaultModel(), 'Qwen/Qwen2.5-Coder-32B-Instruct-fast');
+  assert.equal(defaultModel(), 'deepseek-ai/DeepSeek-V4.1-Flash-1017-fast');
   process.env.NEBIUS_BASE_URL = 'https://api.studio.nebius.ai/v1/';
   process.env.NEBIUS_MODEL = 'meta-llama/Llama-3.3-70B-Instruct-fast';
   process.env.NEBIUS_API_KEY = 'nebius-secret-token-value';
