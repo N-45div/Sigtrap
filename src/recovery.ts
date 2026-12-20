@@ -219,7 +219,7 @@ export async function streamOpenUISurface(
     model,
     stream: true,
     temperature: 0.1,
-    max_tokens: 1400,
+    max_tokens: 2600,
     messages: [
       { role: 'system', content: openuiSystemPrompt() },
       { role: 'user', content: prompt },

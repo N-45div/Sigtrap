@@ -1,13 +1,19 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { generateBombPuzzle } from './bomb.js';
 import { detectTrap, isTestFile, updateHistory, type ToolEvent } from './detector.js';
+import { runExplorerBombSession } from './explorer.js';
 import { isAllowed, loadConfig, loadMemory, loadSession, recordInterrupt, saveSession, type Config } from './memory.js';
 import { runRecoveryBurst } from './recovery.js';
 import type { nebiusChat } from './nebius.js';
 import { redact } from './provider.js';
 
 type Payload = Record<string, unknown>;
-type HookDeps = { runRecoveryBurst?: typeof runRecoveryBurst; chat?: typeof nebiusChat };
+type HookDeps = {
+  runRecoveryBurst?: typeof runRecoveryBurst;
+  chat?: typeof nebiusChat;
+  runExplorerBomb?: typeof runExplorerBombSession;
+};
 
 function object(value: unknown): Payload {
   if (typeof value === 'string' && value.trim().startsWith('{')) {
@@ -149,11 +155,52 @@ export async function handleHookPayload(rawPayload: unknown, cwd: string, deps: 
   const candidate = candidates.find(({ signal }) => !isAllowed(memory, signal.fingerprint));
   if (!candidate) return save();
   const { event, signal } = candidate;
-  const recover = deps.runRecoveryBurst ?? runRecoveryBurst;
   const repoContext =
     signal.kind === 'SCOPE_DRIFT' || signal.kind === 'UNSAFE_EXEC' ? '' : repoSourceContext(cwd);
   const priorHint = memory.traps[signal.fingerprint]?.hint;
   const context = [priorHint, repoContext].filter(Boolean).join('\n\n') || undefined;
+
+  // Wildcard mode: opt-in SIGTRAP_BOMB=1 turns Windows File Explorer into an OpenUI bomb-defusal game!
+  if (
+    process.env.SIGTRAP_BOMB === '1' &&
+    event.hookEventName === 'PreToolUse' &&
+    config.mode === 'block'
+  ) {
+    const gen = await generateBombPuzzle(
+      { event, signal, history, context, model: config.model },
+      { chat: deps.chat },
+    );
+    if (gen.puzzle) {
+      const runBomb = deps.runExplorerBomb ?? runExplorerBombSession;
+      const result = await runBomb({
+        puzzle: gen.puzzle,
+        openuiLang: gen.openuiLang,
+        openExplorer: true,
+        sound: process.env.SIGTRAP_BOMB_SOUND === '1',
+      });
+      const fixWire = gen.puzzle.wires.find((w) => w.action === 'FIX');
+      const message = redact(
+        [
+          `SIGTRAP BOMB SQUAD [${signal.fingerprint}] ${result.resolution.summary}`,
+          fixWire && `Root cause / recovery:\n${fixWire.label} — ${fixWire.clue}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      );
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: event.hookEventName,
+            permissionDecision: 'deny',
+            permissionDecisionReason: message,
+          },
+        }),
+      };
+    }
+  }
+
+  const recover = deps.runRecoveryBurst ?? runRecoveryBurst;
   const recovery = await recover(
     { event, signal, history, provider: config.provider, model: config.model, context },
     { chat: deps.chat },

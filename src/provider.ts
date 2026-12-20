@@ -20,7 +20,7 @@ export function nebiusBaseUrl(): string {
 }
 
 export function defaultModel(): string {
-  return env('NEBIUS_MODEL') || 'Qwen/Qwen2.5-Coder-32B-Instruct-fast';
+  return env('NEBIUS_MODEL') || 'deepseek-ai/DeepSeek-V4.1-Flash-1017-fast';
 }
 
 export function defaultProvider(): Provider {

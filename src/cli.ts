@@ -3,6 +3,10 @@ import './env.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUILTIN_SCENARIOS, type TrapScenario } from './app.js';
+import { generateBombPuzzle } from './bomb.js';
+import { detectTrap } from './detector.js';
+import { runExplorerBombSession } from './explorer.js';
 import { handleHookPayload } from './hook.js';
 import { allowFingerprint, loadConfig, loadMemory, readJson, saveMemory, writeJson } from './memory.js';
 import { renderOpenUITerminal } from './openui.js';
@@ -73,6 +77,52 @@ async function main(): Promise<void> {
       process.stdout.write(renderOpenUITerminal(input) + '\n');
       break;
     }
+    case 'bomb': {
+      const scenarioArg = args.find((a) => !a.startsWith('--')) as TrapScenario['id'] | undefined;
+      const scenarioKey: TrapScenario['id'] =
+        scenarioArg && scenarioArg in BUILTIN_SCENARIOS && scenarioArg !== 'clean-tdd'
+          ? scenarioArg
+          : 'test-tamper';
+      const secIdx = args.indexOf('--seconds');
+      const seconds = secIdx >= 0 ? Number(args[secIdx + 1]) || 25 : 25;
+      const openExplorer = !args.includes('--no-open');
+      const sound = args.includes('--sound') || process.env.SIGTRAP_BOMB_SOUND === '1';
+      const scenario = BUILTIN_SCENARIOS[scenarioKey];
+      const signal = detectTrap(scenario.event, scenario.history);
+
+      console.error(`SIGTRAP Bomb Squad · Stage 0 trapped ${signal.kind} (${signal.fingerprint})`);
+      console.error('Streaming OpenUI Bomb Lang from Nebius...');
+      const gen = await generateBombPuzzle({
+        event: scenario.event,
+        signal,
+        history: scenario.history,
+        context: scenario.context,
+        seconds,
+      });
+      if (!gen.puzzle) {
+        throw new Error(`Bomb generation failed: ${gen.validationError || 'unknown error'}`);
+      }
+      console.error(`\n--- OpenUI Lang (@openuidev/lang-core · ${gen.model} · ${gen.telemetry.decodeTokPerSec ?? 'n/a'} tok/s) ---`);
+      console.error(gen.openuiLang + '\n');
+      const result = await runExplorerBombSession({
+        puzzle: gen.puzzle,
+        openuiLang: gen.openuiLang,
+        openExplorer,
+        sound,
+        onReady: ({ defuseDir }) => {
+          console.error(`Explorer folder armed: ${defuseDir}`);
+          console.error(`Drag the offending wire into "✂ CUT HERE" before 00-00!`);
+        },
+      });
+      console.log(JSON.stringify({
+        outcome: result.resolution.outcome,
+        summary: result.resolution.summary,
+        defuseDir: result.defuseDir,
+        model: gen.model,
+        decodeTokPerSec: gen.telemetry.decodeTokPerSec,
+      }, null, 2));
+      break;
+    }
     case 'allow': {
       const [fingerprint, ...reason] = args;
       if (!fingerprint) throw new Error('Usage: sigtrap allow <fingerprint> [reason]');
@@ -92,7 +142,7 @@ async function main(): Promise<void> {
       break;
     }
     default:
-      throw new Error('Usage: sigtrap init|hook|render|allow|stats');
+      throw new Error('Usage: sigtrap init|hook|render|bomb|allow|stats');
   }
 }
 
